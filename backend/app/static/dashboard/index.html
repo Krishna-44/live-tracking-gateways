@@ -1,0 +1,2952 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SENTINEL OPS — Factory Cart Tracking Command Center</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root {
+  --background: #0B1220;
+  --sidebar: #0F1728;
+  --surface: #121C2E;
+  --surface-2: #182338;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --foreground: #E8ECF3;
+  --muted: #94a3b8;
+  --muted-2: #64748b;
+  --grid: rgba(255, 255, 255, 0.04);
+
+  --electric: #3B82F6;
+  --purple: #8B5CF6;
+  --cyan: #06B6D4;
+  --success: #10B981;
+  --warn: #F59E0B;
+  --danger: #EF4444;
+
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+  color: var(--foreground);
+  background:
+    radial-gradient(1200px 800px at 80% -10%, color-mix(in oklab, var(--electric) 12%, transparent), transparent 60%),
+    radial-gradient(900px 700px at -10% 110%, color-mix(in oklab, var(--purple) 10%, transparent), transparent 60%),
+    var(--background);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+  display: flex;
+  height: 100vh;
+}
+.ticker, .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+
+/* Glass effect */
+.glass {
+  background: linear-gradient(180deg, color-mix(in oklab, var(--surface) 85%, transparent), color-mix(in oklab, var(--surface) 60%, transparent));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid color-mix(in oklab, white 8%, transparent);
+  box-shadow: 0 1px 0 color-mix(in oklab, white 4%, transparent) inset, 0 10px 30px -20px rgba(0, 0, 0, 0.6);
+}
+
+/* Glows */
+.glow-electric { box-shadow: 0 0 0 1px color-mix(in oklab, var(--electric) 50%, transparent), 0 0 24px color-mix(in oklab, var(--electric) 35%, transparent); }
+.glow-success  { box-shadow: 0 0 0 1px color-mix(in oklab, var(--success)  50%, transparent), 0 0 18px color-mix(in oklab, var(--success)  30%, transparent); }
+.glow-danger   { box-shadow: 0 0 0 1px color-mix(in oklab, var(--danger)   55%, transparent), 0 0 22px color-mix(in oklab, var(--danger)   35%, transparent); }
+.glow-warn     { box-shadow: 0 0 0 1px color-mix(in oklab, var(--warn)     55%, transparent), 0 0 18px color-mix(in oklab, var(--warn)     30%, transparent); }
+
+/* Grid bg */
+.grid-bg {
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Scanline animation (cameras) */
+.scanline { position: relative; }
+.scanline::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, transparent 0%, color-mix(in oklab, var(--electric) 8%, transparent) 50%, transparent 100%);
+  animation: scan 4s linear infinite;
+}
+@keyframes scan { 0% { transform: translateY(-100%); } 100% { transform: translateY(100%); } }
+
+/* Pulse ring */
+@keyframes pulseRing {
+  0%   { transform: scale(0.6); opacity: 0.9; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+.pulse-ring { animation: pulseRing 2s cubic-bezier(.2, .8, .2, 1) infinite; }
+
+/* ============== SIDEBAR ============== */
+aside.sidebar {
+  width: 232px; flex-shrink: 0; height: 100vh;
+  background: color-mix(in oklab, var(--sidebar) 95%, transparent);
+  backdrop-filter: blur(12px);
+  border-right: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  transition: width 0.25s cubic-bezier(.4, 0, .2, 1);
+}
+aside.sidebar.collapsed { width: 72px; }
+.sidebar-header {
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 16px; height: 56px; border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.brand-logo {
+  position: relative; height: 32px; width: 32px; border-radius: 8px;
+  background: linear-gradient(135deg, var(--electric), var(--purple));
+  display: grid; place-items: center; flex-shrink: 0;
+}
+.brand-logo::before {
+  content: ""; position: absolute; inset: -4px; border-radius: 12px;
+  background: var(--electric); opacity: 0.2; filter: blur(8px); z-index: -1;
+}
+.brand-text { line-height: 1.1; }
+.brand-text .name { font-size: 13px; font-weight: 600; letter-spacing: 0.05em; }
+.brand-text .sub { font-size: 10px; letter-spacing: 0.2em; color: var(--muted); margin-top: 2px; }
+.sidebar.collapsed .brand-text { display: none; }
+
+.sidebar-nav { flex: 1; overflow-y: auto; padding: 12px 8px; }
+.nav-section { font-size: 9px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted-2); padding: 12px 12px 6px; font-weight: 600; }
+.sidebar.collapsed .nav-section { display: none; }
+.nav-item {
+  display: flex; align-items: center; gap: 12px; padding: 8px 10px; margin: 1px 0;
+  border-radius: 6px; cursor: pointer; color: var(--muted); font-size: 13px;
+  position: relative; user-select: none; transition: all 0.15s;
+}
+.nav-item:hover { background: rgba(255, 255, 255, 0.03); color: var(--foreground); }
+.nav-item.active { background: rgba(255, 255, 255, 0.05); color: var(--foreground); }
+.nav-item.active::before {
+  content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px;
+  border-radius: 0 2px 2px 0; background: var(--electric);
+  box-shadow: 0 0 12px var(--electric);
+}
+.nav-item.active .nav-icon { color: var(--electric); }
+.nav-item .nav-icon { width: 16px; height: 16px; flex-shrink: 0; }
+.nav-item .nav-label { flex: 1; white-space: nowrap; overflow: hidden; }
+.sidebar.collapsed .nav-label { display: none; }
+.nav-item .nav-dot {
+  margin-left: auto; height: 6px; width: 6px; border-radius: 50%;
+  background: var(--electric); box-shadow: 0 0 8px var(--electric);
+}
+.nav-item:not(.active) .nav-dot { display: none; }
+.sidebar.collapsed .nav-dot { display: none; }
+.nav-item .nav-badge {
+  margin-left: auto; font-size: 9px; padding: 2px 6px; border-radius: 3px;
+  background: rgba(255, 255, 255, 0.06); color: var(--muted-2); letter-spacing: 0.1em;
+}
+.sidebar.collapsed .nav-badge { display: none; }
+.nav-item .nav-badge.soon { background: rgba(139, 92, 246, 0.15); color: var(--purple); }
+
+.sidebar-toggle {
+  margin: 8px; height: 32px; border-radius: 6px;
+  border: 1px solid var(--border); background: transparent;
+  color: var(--muted); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.sidebar-toggle:hover { background: rgba(255, 255, 255, 0.04); color: var(--foreground); }
+
+/* ============== MAIN ============== */
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; height: 100vh; }
+.topbar {
+  height: 56px; flex-shrink: 0;
+  background: color-mix(in oklab, var(--background) 60%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; padding: 0 16px; gap: 16px;
+}
+.plant-selector {
+  display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px;
+  border: 1px solid var(--border); border-radius: 6px; cursor: pointer;
+  font-size: 13px; background: transparent; color: var(--foreground);
+}
+.plant-selector:hover { background: rgba(255, 255, 255, 0.04); }
+.plant-selector .pulse {
+  height: 8px; width: 8px; border-radius: 50%;
+  background: var(--success); box-shadow: 0 0 8px var(--success);
+}
+
+.search {
+  position: relative; flex: 1; max-width: 480px;
+}
+.search input {
+  width: 100%; height: 36px; padding: 0 60px 0 38px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border); border-radius: 6px;
+  color: var(--foreground); font-size: 13px; outline: none;
+  font-family: inherit;
+}
+.search input:focus { border-color: color-mix(in oklab, var(--electric) 60%, transparent); background: rgba(255, 255, 255, 0.05); }
+.search .search-icon {
+  position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+  color: var(--muted); width: 16px; height: 16px;
+}
+.search .kbd {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  font-size: 10px; color: var(--muted); border: 1px solid var(--border);
+  border-radius: 3px; padding: 2px 6px;
+}
+.topbar-spacer { flex: 1; }
+.status-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px;
+  background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border);
+  border-radius: 6px; font-size: 12px; color: var(--muted);
+}
+.status-chip .dot { width: 6px; height: 6px; border-radius: 50%; }
+.status-chip .dot.green { background: var(--success); box-shadow: 0 0 8px var(--success); animation: pulseDot 2s infinite; }
+.status-chip .dot.amber { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+.status-chip .dot.red { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+.status-chip .dot.gray { background: var(--muted-2); }
+@keyframes pulseDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+.status-chip .label { color: var(--foreground); font-weight: 500; }
+.icon-btn {
+  position: relative; height: 32px; width: 32px;
+  background: transparent; border: 1px solid var(--border); border-radius: 6px;
+  color: var(--muted); cursor: pointer;
+  display: grid; place-items: center;
+}
+.icon-btn:hover { background: rgba(255, 255, 255, 0.04); color: var(--foreground); }
+.icon-btn .badge {
+  position: absolute; top: -4px; right: -4px;
+  min-width: 16px; height: 16px; padding: 0 4px;
+  background: var(--danger); color: white; font-size: 10px; font-weight: 600;
+  border-radius: 8px; display: grid; place-items: center;
+  box-shadow: 0 0 10px var(--danger);
+}
+
+.view {
+  flex: 1; min-height: 0; overflow: auto; padding: 12px;
+}
+.view::-webkit-scrollbar { width: 8px; height: 8px; }
+.view::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+.view::-webkit-scrollbar-track { background: transparent; }
+.sidebar-nav::-webkit-scrollbar { width: 4px; }
+.sidebar-nav::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+/* ============== CARDS / PANELS ============== */
+.panel { border-radius: var(--r-lg); display: flex; flex-direction: column; overflow: hidden; }
+.panel-header {
+  height: 44px; padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  flex-shrink: 0;
+}
+.panel-title {
+  font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase;
+  color: var(--muted); font-weight: 600;
+}
+.panel-body { flex: 1; min-height: 0; overflow: auto; }
+
+/* Stat cards */
+.stat-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+@media (max-width: 1100px) { .stat-cards { grid-template-columns: repeat(2, 1fr); } }
+.stat-card {
+  position: relative; padding: 14px 16px; border-radius: var(--r-lg); overflow: hidden;
+}
+.stat-card::after {
+  content: ""; position: absolute; right: -24px; top: -24px; height: 80px; width: 80px;
+  border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, var(--accent-color, var(--electric))40, transparent);
+  opacity: 0.4;
+}
+.stat-card-header { display: flex; justify-content: space-between; align-items: start; }
+.stat-card-label { font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); }
+.stat-card-value { font-size: 26px; font-weight: 600; margin-top: 4px; }
+.stat-card-value .total { color: var(--muted); font-size: 16px; font-weight: 400; }
+.stat-card-delta { font-size: 11px; display: flex; align-items: center; gap: 4px; }
+.stat-card-spark { height: 48px; margin: 12px -4px 0; }
+
+/* Cart inspector */
+.field {
+  border-radius: 6px; background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border); padding: 8px 10px;
+}
+.field-label { font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.field-value { margin-top: 4px; font-weight: 500; }
+
+/* Status badge */
+.status-badge {
+  display: inline-block; font-size: 10px; padding: 3px 8px;
+  letter-spacing: 0.12em; text-transform: uppercase; border-radius: 4px;
+  border: 1px solid;
+}
+
+/* Battery bar with gradient */
+.battery-bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.05); overflow: hidden; }
+.battery-bar-fill {
+  height: 100%; border-radius: 4px;
+  background: linear-gradient(90deg, var(--success), var(--electric));
+  transition: width 0.4s ease;
+}
+
+/* Confidence bar */
+.conf-bar {
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.conf-bar-track { width: 60px; height: 4px; background: rgba(255, 255, 255, 0.06); border-radius: 2px; overflow: hidden; }
+.conf-bar-fill { height: 100%; border-radius: 2px; }
+
+/* Tables */
+table.data { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.data th {
+  text-align: left; padding: 8px 12px; font-weight: 500;
+  font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--muted); border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; background: var(--surface); z-index: 1;
+}
+table.data td { padding: 9px 12px; border-bottom: 1px solid var(--border); color: var(--foreground); }
+table.data tbody tr:hover { background: rgba(255, 255, 255, 0.03); cursor: pointer; }
+table.data tbody tr.selected { background: color-mix(in oklab, var(--electric) 15%, transparent); }
+
+/* Buttons */
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: transparent; border: 1px solid var(--border); color: var(--foreground);
+  padding: 7px 12px; border-radius: 6px; font-size: 12px; cursor: pointer;
+  font-family: inherit; transition: all 0.15s;
+}
+.btn:hover { background: rgba(255, 255, 255, 0.04); border-color: var(--border-strong); }
+.btn.primary {
+  background: color-mix(in oklab, var(--electric) 15%, transparent);
+  border-color: color-mix(in oklab, var(--electric) 50%, transparent);
+  color: var(--electric);
+}
+.btn.primary:hover { background: color-mix(in oklab, var(--electric) 25%, transparent); }
+.chip {
+  display: inline-flex; align-items: center; height: 28px; padding: 0 10px;
+  border: 1px solid var(--border); border-radius: 4px;
+  font-size: 11px; color: var(--muted); cursor: pointer; transition: all 0.15s;
+  background: transparent;
+}
+.chip:hover { background: rgba(255, 255, 255, 0.04); }
+.chip.active {
+  border-color: color-mix(in oklab, var(--electric) 50%, transparent);
+  color: var(--electric);
+  background: color-mix(in oklab, var(--electric) 10%, transparent);
+}
+
+/* Form inputs */
+input[type="text"], input[type="number"], select {
+  background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border);
+  color: var(--foreground); padding: 8px 12px; border-radius: 6px;
+  font-size: 13px; outline: none; font-family: inherit;
+}
+input[type="text"]:focus, input[type="number"]:focus, select:focus {
+  border-color: color-mix(in oklab, var(--electric) 60%, transparent);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* Toast */
+#toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 1000; display: flex; flex-direction: column; gap: 8px; }
+.toast {
+  padding: 10px 14px; font-size: 12px; border-radius: 6px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-left-width: 3px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  animation: slideIn 0.2s ease;
+  min-width: 220px;
+}
+.toast.success { border-left-color: var(--success); }
+.toast.danger { border-left-color: var(--danger); }
+.toast.info { border-left-color: var(--electric); }
+@keyframes slideIn { from { transform: translateX(20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+/* Coming soon */
+.coming-soon {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  height: 100%; min-height: 480px; text-align: center; color: var(--muted);
+}
+.coming-soon .icon-bg {
+  height: 80px; width: 80px; border-radius: 16px;
+  background: linear-gradient(135deg, color-mix(in oklab, var(--electric) 20%, transparent), color-mix(in oklab, var(--purple) 20%, transparent));
+  border: 1px solid var(--border-strong);
+  display: grid; place-items: center; margin-bottom: 20px;
+}
+.coming-soon h2 { font-size: 20px; color: var(--foreground); margin: 0 0 8px; font-weight: 600; }
+.coming-soon p { max-width: 480px; line-height: 1.6; margin: 0 0 16px; font-size: 13px; }
+.coming-soon .req {
+  background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border);
+  border-radius: 8px; padding: 12px 16px; max-width: 480px; font-size: 12px;
+  color: var(--muted); text-align: left;
+}
+
+/* Helpers */
+.text-muted { color: var(--muted); }
+.text-muted-2 { color: var(--muted-2); }
+.text-success { color: var(--success); }
+.text-danger { color: var(--danger); }
+.text-warn { color: var(--warn); }
+.text-electric { color: var(--electric); }
+.text-purple { color: var(--purple); }
+.text-cyan { color: var(--cyan); }
+.hidden { display: none !important; }
+
+/* Cart dot styles for SVG map */
+.cart-dot { transition: cx 0.6s linear, cy 0.6s linear; }
+
+/* Animation entrance */
+@keyframes fadeInUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.fade-in { animation: fadeInUp 0.2s ease; }
+</style>
+</head>
+<body>
+
+<!-- ============== ICON DEFINITIONS (lucide-style) ============== -->
+<svg width="0" height="0" style="position: absolute;">
+<defs>
+  <symbol id="i-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></symbol>
+  <symbol id="i-radar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/><path d="M4 6h.01"/><path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/><path d="M12 18h.01"/><path d="M17.99 11.66A6 6 0 0 1 15.77 16.67"/><circle cx="12" cy="12" r="2"/><path d="m13.41 10.59 5.66-5.66"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+  <symbol id="i-router" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6.01 18H6"/><path d="M10.01 18H10"/><path d="M15 10v4"/><path d="M17.84 7.17a4 4 0 0 0-5.66 0"/><path d="M20.66 4.34a8 8 0 0 0-11.31 0"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/></symbol>
+  <symbol id="i-brain" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/><path d="M17.599 6.5a3 3 0 0 0 .399-1.375"/><path d="M6.003 5.125A3 3 0 0 0 6.401 6.5"/></symbol>
+  <symbol id="i-report" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 16h2v3H7z"/><path d="M11 11h2v8h-2z"/><path d="M15 7h2v12h-2z"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-chevron-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+  <symbol id="i-arrow-up-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol>
+  <symbol id="i-arrow-down-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7 10 10"/><path d="M17 7v10H7"/></symbol>
+  <symbol id="i-battery" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="18" height="12" rx="2"/><path d="M22 11v2"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13a10 10 0 0 1 14 0"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M12 20h.01"/></symbol>
+  <symbol id="i-mappin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+  <symbol id="i-warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></symbol>
+  <symbol id="i-skip-back" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="19 20 9 12 19 4 19 20"/><rect x="5" y="4" width="2" height="16"/></symbol>
+  <symbol id="i-skip-forward" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="5 4 15 12 5 20 5 4"/><rect x="17" y="4" width="2" height="16"/></symbol>
+  <symbol id="i-rewind" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="11 19 2 12 11 5 11 19"/><polygon points="22 19 13 12 22 5 22 19"/></symbol>
+  <symbol id="i-fast-forward" viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/></symbol>
+  <symbol id="i-zoom-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></symbol>
+  <symbol id="i-zoom-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></symbol>
+  <symbol id="i-crosshair" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></symbol>
+  <symbol id="i-maximize" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+  <symbol id="i-thermometer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></symbol>
+  <symbol id="i-truck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h2"/><path d="M19 18H9"/><path d="M21 11l-3-3-3 3"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+</defs>
+</svg>
+
+<!-- ============== SIDEBAR ============== -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-header">
+    <div class="brand-logo"><svg width="16" height="16" style="color: white;"><use href="#i-activity"/></svg></div>
+    <div class="brand-text">
+      <div class="name">SENTINEL</div>
+      <div class="sub">OPS · v0.1.0</div>
+    </div>
+  </div>
+  <nav class="sidebar-nav" id="nav">
+    <div class="nav-section">Operations</div>
+    <div class="nav-item" data-view="dashboard"><svg class="nav-icon"><use href="#i-dashboard"/></svg><span class="nav-label">Dashboard</span><span class="nav-dot"></span></div>
+    <div class="nav-item" data-view="tracking"><svg class="nav-icon"><use href="#i-radar"/></svg><span class="nav-label">Live Tracking</span><span class="nav-dot"></span></div>
+    <div class="nav-item" data-view="alerts"><svg class="nav-icon"><use href="#i-bell"/></svg><span class="nav-label">Alerts</span><span class="nav-badge" id="nav-alert-count">0</span></div>
+    <div class="nav-item" data-view="history"><svg class="nav-icon"><use href="#i-history"/></svg><span class="nav-label">Cart History</span><span class="nav-dot"></span></div>
+    <div class="nav-item" data-view="trucks"><svg class="nav-icon"><use href="#i-truck"/></svg><span class="nav-label">Truck Tracking</span><span class="nav-dot"></span></div>
+
+    <div class="nav-section">Intelligence</div>
+    <div class="nav-item" data-view="cameras"><svg class="nav-icon"><use href="#i-camera"/></svg><span class="nav-label">Cameras</span><span class="nav-badge soon">SOON</span></div>
+    <div class="nav-item" data-view="heatmaps"><svg class="nav-icon"><use href="#i-flame"/></svg><span class="nav-label">Heatmaps</span><span class="nav-dot"></span></div>
+    <div class="nav-item" data-view="ai"><svg class="nav-icon"><use href="#i-brain"/></svg><span class="nav-label">AI Analytics</span><span class="nav-badge soon">SOON</span></div>
+    <div class="nav-item" data-view="reports"><svg class="nav-icon"><use href="#i-report"/></svg><span class="nav-label">Reports</span><span class="nav-dot"></span></div>
+
+    <div class="nav-section">Infrastructure</div>
+    <div class="nav-item" data-view="gateways"><svg class="nav-icon"><use href="#i-router"/></svg><span class="nav-label">Gateways</span><span class="nav-dot"></span></div>
+    <div class="nav-item" data-view="devices"><svg class="nav-icon"><use href="#i-cpu"/></svg><span class="nav-label">Devices</span><span class="nav-dot"></span></div>
+
+    <div class="nav-section">Admin</div>
+    <div class="nav-item" data-view="settings"><svg class="nav-icon"><use href="#i-settings"/></svg><span class="nav-label">Settings</span><span class="nav-dot"></span></div>
+  </nav>
+  <button class="sidebar-toggle" id="sidebar-toggle"><svg width="14" height="14"><use href="#i-chevron-left"/></svg></button>
+</aside>
+
+<!-- ============== MAIN ============== -->
+<div class="main">
+  <header class="topbar">
+    <button class="plant-selector">
+      <span class="pulse"></span>
+      <span style="font-weight: 500;">Plant · Bawal-01</span>
+      <svg width="14" height="14" style="color: var(--muted);"><use href="#i-chevron-down"/></svg>
+    </button>
+    <div class="search">
+      <svg class="search-icon"><use href="#i-search"/></svg>
+      <input type="text" id="global-search" placeholder="Search carts, gateways, zones, alerts…" />
+      <span class="kbd">⌘K</span>
+    </div>
+    <div class="topbar-spacer"></div>
+    <div class="status-chip">
+      <svg width="14" height="14" style="color: var(--success);"><use href="#i-shield"/></svg>
+      <span class="text-muted">System</span>
+      <span class="label" id="topbar-system-status">Healthy</span>
+    </div>
+    <div class="status-chip ticker" id="topbar-clock">--:--:-- · ----</div>
+    <button class="icon-btn" onclick="navigate('alerts')">
+      <svg width="16" height="16"><use href="#i-bell"/></svg>
+      <span class="badge hidden" id="topbar-alert-badge">0</span>
+    </button>
+    <div class="status-chip"><svg width="14" height="14"><use href="#i-user"/></svg><span class="label">D. Operator</span></div>
+  </header>
+  <div class="view" id="view"></div>
+</div>
+
+<div id="toast-container"></div>
+
+<script>
+/* ============================================================
+ * CONFIG & STATE
+ * ========================================================== */
+const DEFAULT_CONFIG = {
+  backendUrl: window.location.origin.startsWith('http') && !window.location.origin.startsWith('file')
+    ? window.location.origin
+    : 'http://localhost:8000',
+  refreshMs: 5000,
+  presets: [
+    { label: 'Localhost', url: 'http://localhost:8000' },
+    { label: 'LAN', url: 'http://192.168.10.210:8000' },
+  ],
+  geofences: [
+    /* Example default — user can edit in Settings.
+       Triggers an alert whenever a cart enters a geofenced zone. */
+    // { id: 'gf1', zone_id: 'dispatch', severity: 'high', name: 'Dispatch Restricted', message: 'Unauthorized cart in dispatch' },
+  ],
+};
+function loadConfig() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('atrack.config') || '{}');
+    return { ...DEFAULT_CONFIG, ...saved };
+  } catch { return { ...DEFAULT_CONFIG }; }
+}
+function saveConfig(cfg) { localStorage.setItem('atrack.config', JSON.stringify(cfg)); }
+let CONFIG = loadConfig();
+
+/* Factory floor zone layout — coordinates as percentages of SVG viewBox 100x100.
+ * Designed to match the user's actual plant: Loading → MLA/MLB → Packing → Warehouse → Dispatch */
+const ZONES = [
+  { id: 'loading',   name: 'Loading',        x: 4,  y: 6,  w: 22, h: 28, tint: 'var(--warn)',     next: 'mla' },
+  { id: 'mla',       name: 'Machine Line A', x: 28, y: 6,  w: 38, h: 28, tint: 'var(--electric)', next: 'packing' },
+  { id: 'packing',   name: 'Packing',        x: 68, y: 6,  w: 28, h: 28, tint: 'var(--cyan)',     next: 'warehouse' },
+  { id: 'mlb',       name: 'Machine Line B', x: 28, y: 38, w: 38, h: 28, tint: 'var(--purple)',   next: 'packing' },
+  { id: 'warehouse', name: 'Warehouse',      x: 68, y: 38, w: 28, h: 28, tint: 'var(--success)',  next: 'dispatch' },
+  { id: 'dispatch',  name: 'Dispatch',       x: 4,  y: 70, w: 60, h: 26, tint: 'var(--success)',  next: null },
+  { id: 'aisle',     name: 'Transit',        x: 4,  y: 38, w: 22, h: 28, tint: 'var(--purple)',   next: null },
+];
+const ZONE_BY_ID = Object.fromEntries(ZONES.map(z => [z.id, z]));
+const ZONE_NAME = Object.fromEntries(ZONES.map(z => [z.id, z.name]));
+
+/* Synthetic operator pool — until backend has cart_handoffs + camera recognition */
+const OPERATORS = [
+  { id: 'op1', name: 'Deepak Sharma',  shift: 'morning', code: 'DS-04' },
+  { id: 'op2', name: 'Rakesh Kumar',   shift: 'morning', code: 'RK-12' },
+  { id: 'op3', name: 'Priya Singh',    shift: 'evening', code: 'PS-07' },
+  { id: 'op4', name: 'Amit Verma',     shift: 'evening', code: 'AV-19' },
+  { id: 'op5', name: 'Manoj Khan',     shift: 'night',   code: 'MK-23' },
+  { id: 'op6', name: 'Suresh Gupta',   shift: 'night',   code: 'SG-31' },
+];
+const SHIFTS = {
+  morning: { name: 'Morning',  range: '06:00 – 14:00', color: 'var(--warn)',     accent: '#F59E0B' },
+  evening: { name: 'Evening',  range: '14:00 – 22:00', color: 'var(--electric)', accent: '#3B82F6' },
+  night:   { name: 'Night',    range: '22:00 – 06:00', color: 'var(--purple)',   accent: '#8B5CF6' },
+};
+function getShift(t) {
+  const h = new Date(t).getHours();
+  if (h >= 6 && h < 14) return 'morning';
+  if (h >= 14 && h < 22) return 'evening';
+  return 'night';
+}
+function getOperatorForCartAtTime(mac, t) {
+  const shift = getShift(t);
+  const candidates = OPERATORS.filter(o => o.shift === shift);
+  let h = 0;
+  const seed = mac + Math.floor(t / (3600 * 1000));  // changes hourly so handoffs feel real
+  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) | 0;
+  return candidates[Math.abs(h) % candidates.length];
+}
+
+const state = {
+  carts: new Map(),
+  zones: [],
+  gateways: [],
+  alerts: [],
+  anomalies: [],
+  zoneAnalytics: { occupancy: {}, throughput_24h: {} },
+  health: { api: false, redis: false, ws: false },
+  rateCounter: 0,
+  rate: 0,
+  rateHistory: Array(30).fill(0),
+  packetHistory: Array(30).fill(0),
+  currentView: 'dashboard',
+  selectedCartMac: null,
+  searchQuery: '',
+  probeLog: [],
+  cartFilterZone: null,
+  showCoverage: true,
+  showTrails: true,
+  showCartTrails: true,           // new: trail polylines on map
+  trails: new Map(),              // mac -> [{x, y, zone_id, t}, ...]
+  selectedTruckId: null,
+  replayMode: false,
+  replayTime: null,               // ms timestamp being shown
+  replayHistories: new Map(),     // mac -> [{t, zone_id}]
+  replayPlaying: false,
+  replayInterval: null,
+};
+
+function getTruckById(id) {
+  return TRUCKS.find(t => t.id === id) || null;
+}
+
+function startLiveTruckTracking(truckId) {
+  state.selectedTruckId = null;
+  state.selectedCartMac = null;
+  state.selectedTruckId = truckId;
+  state.currentView = 'tracking';
+  render();
+}
+
+function stopLiveTruckTracking() {
+  state.selectedTruckId = null;
+  render();
+}
+
+/* ============================================================
+ * API CLIENT
+ * ========================================================== */
+const api = {
+  async _get(path) {
+    const url = CONFIG.backendUrl + path;
+    const ctl = new AbortController();
+    const tid = setTimeout(() => ctl.abort(), 8000);
+    try {
+      const r = await fetch(url, { signal: ctl.signal });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } finally { clearTimeout(tid); }
+  },
+  carts:          ()       => api._get('/carts'),
+  cart:           (mac)    => api._get('/carts/' + encodeURIComponent(mac)),
+  history:        (mac, h) => api._get('/history/' + encodeURIComponent(mac) + '?hours=' + h),
+  zones:          ()       => api._get('/zones'),
+  zoneAnalytics:  ()       => api._get('/zones/analytics'),
+  ready:          ()       => api._get('/readyz'),
+};
+
+/* ============================================================
+ * WEBSOCKET MANAGER
+ * ========================================================== */
+class LiveSocket {
+  constructor(onMessage) {
+    this.onMessage = onMessage;
+    this.ws = null;
+    this.attempts = 0;
+    this.stopped = false;
+    this.connect();
+  }
+  url() {
+    const u = new URL(CONFIG.backendUrl);
+    return `${u.protocol === 'https:' ? 'wss:' : 'ws:'}//${u.host}/ws/live`;
+  }
+  connect() {
+    if (this.stopped) return;
+    try { this.ws = new WebSocket(this.url()); }
+    catch { setHealth('ws', false); this.scheduleReconnect(); return; }
+    this.ws.onopen  = () => { this.attempts = 0; setHealth('ws', true); };
+    this.ws.onclose = () => { setHealth('ws', false); this.scheduleReconnect(); };
+    this.ws.onerror = () => setHealth('ws', false);
+    this.ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'ready') return;
+        this.onMessage(msg);
+      } catch {}
+    };
+  }
+  scheduleReconnect() {
+    if (this.stopped) return;
+    this.attempts++;
+    const delay = Math.min(30000, 1000 * Math.pow(1.6, this.attempts));
+    setTimeout(() => this.connect(), delay);
+  }
+  reconfigure() {
+    this.stopped = true;
+    if (this.ws) { try { this.ws.close(); } catch {} }
+    this.stopped = false;
+    this.attempts = 0;
+    this.connect();
+  }
+}
+
+/* ============================================================
+ * STATUS HELPERS
+ * ========================================================== */
+function setHealth(key, ok) {
+  state.health[key] = ok;
+  // Update topbar system status pill
+  const allOk = state.health.api && state.health.ws;
+  const sysEl = document.getElementById('topbar-system-status');
+  if (sysEl) {
+    sysEl.textContent = allOk ? 'Healthy' : 'Degraded';
+    sysEl.style.color = allOk ? 'var(--success)' : 'var(--warn)';
+  }
+}
+
+/* Cart status derivation: moving | idle | alert | low_confidence | offline */
+function cartStatus(c) {
+  const ageS = (Date.now() - new Date(c.updated_at).getTime()) / 1000;
+  if (ageS > 60) return 'offline';
+  if (c.battery !== null && c.battery !== undefined && c.battery < 20) return 'alert';
+  if (c.confidence !== null && c.confidence !== undefined && c.confidence < 0.5) return 'low_confidence';
+  if (ageS > 15) return 'idle';
+  return 'moving';
+}
+const STATUS_COLOR = {
+  moving: 'var(--electric)',
+  idle: 'var(--warn)',
+  alert: 'var(--danger)',
+  offline: '#64748b',
+  low_confidence: 'var(--purple)',
+};
+
+/* Pseudo-random position within a zone, deterministic by MAC, so dots don't jump */
+function cartPosition(mac, zoneId) {
+  const z = ZONE_BY_ID[zoneId] || ZONE_BY_ID['aisle'];
+  // hash MAC to 0..1
+  let h = 0;
+  for (let i = 0; i < mac.length; i++) h = (h * 31 + mac.charCodeAt(i)) | 0;
+  const rx = ((h >>> 0) % 1000) / 1000;
+  const ry = (((h >>> 10) >>> 0) % 1000) / 1000;
+  return {
+    x: z.x + 4 + rx * (z.w - 8),
+    y: z.y + 4 + ry * (z.h - 8),
+  };
+}
+
+/* ============================================================
+ * ALERT ENGINE
+ * ========================================================== */
+function deriveAlerts(carts) {
+  const out = [];
+  const now = Date.now();
+  for (const c of carts) {
+    const updated = c.updated_at ? new Date(c.updated_at).getTime() : now;
+    const ageS = (now - updated) / 1000;
+    if (c.battery !== null && c.battery !== undefined && c.battery < 20) {
+      out.push({ id: 'bat-' + c.beacon_mac, severity: 'critical', type: 'BATTERY', mac: c.beacon_mac, message: `${c.beacon_mac.slice(-8)} at ${c.battery}% battery in ${ZONE_NAME[c.zone_id] || c.zone_id}`, ts: updated, acknowledged: false });
+    } else if (c.battery !== null && c.battery !== undefined && c.battery < 35) {
+      out.push({ id: 'bat-w-' + c.beacon_mac, severity: 'medium', type: 'BATTERY', mac: c.beacon_mac, message: `${c.beacon_mac.slice(-8)} battery warning (${c.battery}%)`, ts: updated, acknowledged: false });
+    }
+    if (ageS > 120) {
+      out.push({ id: 'st-' + c.beacon_mac, severity: 'high', type: 'OFFLINE', mac: c.beacon_mac, message: `${c.beacon_mac.slice(-8)} hasn't reported for ${Math.round(ageS)}s`, ts: updated, acknowledged: false });
+    } else if (ageS > 60) {
+      out.push({ id: 'st-w-' + c.beacon_mac, severity: 'medium', type: 'STALE', mac: c.beacon_mac, message: `${c.beacon_mac.slice(-8)} stale signal (${Math.round(ageS)}s)`, ts: updated, acknowledged: false });
+    }
+    if (c.confidence !== null && c.confidence !== undefined && c.confidence < 0.4) {
+      out.push({ id: 'cf-' + c.beacon_mac, severity: 'low', type: 'LOW CONF', mac: c.beacon_mac, message: `${c.beacon_mac.slice(-8)} low confidence in ${ZONE_NAME[c.zone_id] || c.zone_id}`, ts: updated, acknowledged: false });
+    }
+  }
+  out.sort((a, b) => b.ts - a.ts);
+  return out.slice(0, 100);
+}
+
+/* ============================================================
+ * TRAIL MANAGEMENT
+ * ========================================================== */
+function updateTrail(mac, zone_id, t) {
+  if (!zone_id) return;
+  let trail = state.trails.get(mac) || [];
+  if (trail.length === 0 || trail[trail.length - 1].zone_id !== zone_id) {
+    const pos = cartPosition(mac, zone_id);
+    trail.push({ x: pos.x, y: pos.y, zone_id, t: t || Date.now() });
+    if (trail.length > 8) trail.shift();
+    state.trails.set(mac, trail);
+  }
+}
+
+/* ============================================================
+ * REPLAY MODE (time scrubber)
+ * ========================================================== */
+async function enterReplayMode() {
+  toast('Loading replay data for last hour…', 'info');
+  const carts = [...state.carts.values()];
+  const histories = await Promise.all(carts.map(async c => {
+    try {
+      const hist = await api.history(c.beacon_mac, 1);
+      const tl = hist.map(h => ({ t: new Date(h.entered_at).getTime(), zone_id: h.to_zone })).sort((a, b) => a.t - b.t);
+      // Seed earliest with current zone if no history covers earliest moment
+      return [c.beacon_mac, tl];
+    } catch { return [c.beacon_mac, []]; }
+  }));
+  state.replayHistories = new Map(histories);
+  state.replayMode = true;
+  state.replayTime = Date.now() - 60 * 60 * 1000;  // start 1h ago
+  state.replayPlaying = false;
+  if (state.replayInterval) { clearInterval(state.replayInterval); state.replayInterval = null; }
+  toast('Replay mode · drag scrubber to navigate last hour', 'success');
+  render();
+}
+function exitReplayMode() {
+  state.replayMode = false;
+  state.replayTime = null;
+  state.replayHistories.clear();
+  state.replayPlaying = false;
+  if (state.replayInterval) { clearInterval(state.replayInterval); state.replayInterval = null; }
+  toast('Returned to live mode', 'info');
+  render();
+}
+function setReplayProgress(pct) {
+  const start = Date.now() - 60 * 60 * 1000;
+  state.replayTime = start + (pct / 100) * (60 * 60 * 1000);
+  scheduleLiveRender();
+}
+function toggleReplayPlay() {
+  if (state.replayPlaying) {
+    state.replayPlaying = false;
+    if (state.replayInterval) { clearInterval(state.replayInterval); state.replayInterval = null; }
+  } else {
+    state.replayPlaying = true;
+    state.replayInterval = setInterval(() => {
+      const now = Date.now();
+      const newTime = state.replayTime + 30_000;  // advance 30s per tick (300ms ⇒ 100x speed)
+      if (newTime >= now) {
+        state.replayPlaying = false;
+        clearInterval(state.replayInterval); state.replayInterval = null;
+      } else {
+        state.replayTime = newTime;
+      }
+      scheduleLiveRender();
+    }, 300);
+  }
+  scheduleLiveRender();
+}
+function getCartZoneAtTime(mac, t) {
+  const hist = state.replayHistories.get(mac) || [];
+  let zone = null;
+  for (const h of hist) {
+    if (h.t <= t) zone = h.zone_id;
+    else break;
+  }
+  if (!zone) zone = hist[0]?.zone_id || state.carts.get(mac)?.zone_id || 'aisle';
+  return zone;
+}
+
+/* ============================================================
+ * ANOMALY DETECTION
+ * ========================================================== */
+const EXPECTED_FLOW = ['loading', 'mla', 'mlb', 'packing', 'warehouse', 'dispatch'];
+function detectAnomalies(carts) {
+  const out = [];
+  const now = Date.now();
+  const geofences = CONFIG.geofences || [];
+
+  for (const c of carts) {
+    const updated = c.updated_at ? new Date(c.updated_at).getTime() : now;
+
+    // 1. Geofence violations
+    for (const gf of geofences) {
+      if (gf.zone_id === c.zone_id) {
+        out.push({
+          id: 'gf-' + c.beacon_mac + '-' + gf.id,
+          kind: 'geofence',
+          type: 'GEOFENCE',
+          severity: gf.severity || 'high',
+          mac: c.beacon_mac,
+          message: `${c.beacon_mac.slice(-8)} entered ${gf.name || ZONE_NAME[gf.zone_id]} (restricted)`,
+          ts: updated,
+        });
+      }
+    }
+
+    // 2. Excessive dwell — same zone for too long (vs trail)
+    const trail = state.trails.get(c.beacon_mac) || [];
+    if (trail.length > 0) {
+      const last = trail[trail.length - 1];
+      const dwellS = (now - last.t) / 1000;
+      // Threshold: 15 min in any single zone (configurable later)
+      if (dwellS > 900 && c.zone_id !== 'warehouse') {
+        out.push({
+          id: 'dwell-' + c.beacon_mac,
+          kind: 'dwell',
+          type: 'EXCESS DWELL',
+          severity: 'medium',
+          mac: c.beacon_mac,
+          message: `${c.beacon_mac.slice(-8)} stuck in ${ZONE_NAME[c.zone_id]} for ${formatDuration(dwellS)}`,
+          ts: updated,
+        });
+      }
+    }
+  }
+
+  out.sort((a, b) => b.ts - a.ts);
+  return out.slice(0, 50);
+}
+
+/* Skipped-stage detection from history (used in Reports / Anomalies tab) */
+function detectSkippedStages(historyByMac) {
+  const out = [];
+  for (const [mac, hist] of historyByMac.entries()) {
+    if (!hist || hist.length < 2) continue;
+    const sorted = hist.slice().sort((a, b) => new Date(a.entered_at) - new Date(b.entered_at));
+    for (let i = 1; i < sorted.length; i++) {
+      const from = sorted[i - 1].to_zone;
+      const to = sorted[i].to_zone;
+      const fromIdx = EXPECTED_FLOW.indexOf(from);
+      const toIdx = EXPECTED_FLOW.indexOf(to);
+      if (fromIdx >= 0 && toIdx >= 0 && toIdx > fromIdx + 1) {
+        out.push({
+          id: 'skip-' + mac + '-' + i,
+          kind: 'skip',
+          type: 'SKIPPED STAGE',
+          severity: 'high',
+          mac,
+          message: `${mac.slice(-8)} jumped ${ZONE_NAME[from]} → ${ZONE_NAME[to]} (skipped ${EXPECTED_FLOW.slice(fromIdx + 1, toIdx).map(z => ZONE_NAME[z]).join(', ')})`,
+          ts: new Date(sorted[i].entered_at).getTime(),
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/* ============================================================
+ * DWELL & SHIFT ANALYTICS (from history)
+ * ========================================================== */
+function computeDwellStats(historyByMac) {
+  // Returns { zoneId: { count, totalMs, avgMs, maxMs } }
+  const stats = {};
+  for (const z of ZONES) stats[z.id] = { count: 0, totalMs: 0, avgMs: 0, maxMs: 0 };
+  for (const [mac, hist] of historyByMac.entries()) {
+    for (const h of (hist || [])) {
+      if (!h.left_at || !h.entered_at) continue;
+      const dur = new Date(h.left_at) - new Date(h.entered_at);
+      const z = stats[h.to_zone];
+      if (!z) continue;
+      z.count++;
+      z.totalMs += dur;
+      z.maxMs = Math.max(z.maxMs, dur);
+    }
+  }
+  for (const z of Object.values(stats)) z.avgMs = z.count ? z.totalMs / z.count : 0;
+  return stats;
+}
+function computeShiftStats(historyByMac) {
+  // Throughput per shift (count of zone entries) + avg dwell per shift
+  const stats = {
+    morning: { entries: 0, totalDwellMs: 0, dwellCount: 0 },
+    evening: { entries: 0, totalDwellMs: 0, dwellCount: 0 },
+    night:   { entries: 0, totalDwellMs: 0, dwellCount: 0 },
+  };
+  for (const hist of historyByMac.values()) {
+    for (const h of (hist || [])) {
+      const t = new Date(h.entered_at).getTime();
+      const s = stats[getShift(t)];
+      if (!s) continue;
+      s.entries++;
+      if (h.left_at) {
+        s.totalDwellMs += (new Date(h.left_at) - new Date(h.entered_at));
+        s.dwellCount++;
+      }
+    }
+  }
+  for (const s of Object.values(stats)) s.avgDwellMs = s.dwellCount ? s.totalDwellMs / s.dwellCount : 0;
+  return stats;
+}
+
+/* ============================================================
+ * SVG synthetic camera thumbnail (no real camera infra yet)
+ * ========================================================== */
+function cameraThumbHTML(seed = 0, w = 80, h = 50) {
+  const left = 20 + ((seed * 7) % 50);
+  const top = 25 + ((seed * 5) % 30);
+  return `
+    <div class="scanline" style="position: relative; width: ${w}px; height: ${h}px; border-radius: 4px; overflow: hidden; border: 1px solid var(--border); flex-shrink: 0;">
+      <div class="grid-bg" style="position: absolute; inset: 0; opacity: 0.5;"></div>
+      <div style="position: absolute; inset: 0; background: radial-gradient(120% 80% at 30% 30%, rgba(59,130,246,0.25), transparent 60%), radial-gradient(120% 80% at 70% 70%, rgba(139,92,246,0.2), transparent 60%);"></div>
+      <div style="position: absolute; left: ${left}%; top: ${top}%; width: 36%; height: 38%; border: 1px solid rgba(59,130,246,0.7); box-shadow: 0 0 0 1px rgba(59,130,246,0.3);"></div>
+      <div style="position: absolute; top: 2px; left: 4px; font-size: 8px; color: var(--success); display: flex; align-items: center; gap: 2px;">
+        <span style="height: 4px; width: 4px; border-radius: 50%; background: var(--success);"></span>REC
+      </div>
+    </div>
+  `;
+}
+
+
+const TITLES = {
+  dashboard: 'Command Center',
+  tracking: 'Live Tracking',
+  alerts: 'Realtime Alerts',
+  history: 'Cart History',
+  trucks: 'Truck Tracking',
+  cameras: 'CCTV — AI Vision',
+  heatmaps: 'Traffic Heatmaps',
+  ai: 'AI Analytics',
+  reports: 'Reports & Analytics',
+  gateways: 'Gateway Infrastructure',
+  devices: 'Device Management',
+  settings: 'Settings',
+};
+function navigate(view) {
+  state.currentView = view;
+  document.querySelectorAll('.nav-item').forEach(el => el.classList.toggle('active', el.dataset.view === view));
+  render();
+}
+document.getElementById('nav').addEventListener('click', e => {
+  const item = e.target.closest('.nav-item');
+  if (item && item.dataset.view) navigate(item.dataset.view);
+});
+document.getElementById('sidebar-toggle').addEventListener('click', () => {
+  document.getElementById('sidebar').classList.toggle('collapsed');
+});
+
+/* Wire topbar search → map highlight */
+document.getElementById('global-search').addEventListener('input', (e) => {
+  state.searchQuery = (e.target.value || '').trim().toLowerCase();
+  if (state.currentView === 'dashboard' || state.currentView === 'tracking') {
+    scheduleLiveRender();
+  }
+});
+
+/* ============================================================
+ * RENDER ROOT
+ * ========================================================== */
+function render() {
+  const root = document.getElementById('view');
+  const v = state.currentView;
+  const m = {
+    dashboard: renderCommandCenter,
+    tracking: renderLiveTracking,
+    alerts: renderAlertsView,
+    history: renderHistoryView,
+    trucks: renderTruckTracking,
+    heatmaps: renderHeatmapsView,
+    gateways: renderGatewaysView,
+    devices: renderDevicesView,
+    reports: renderReportsView,
+    settings: renderSettings,
+  };
+  const stub = { cameras: 'cameras', ai: 'ai' };
+  if (m[v]) m[v](root);
+  else if (stub[v]) renderComingSoon(root, v);
+  else renderComingSoon(root, v);
+}
+
+/* ============================================================
+ * COMMAND CENTER — main dashboard
+ * ============================================================ */
+function renderCommandCenter(root) {
+  root.innerHTML = `
+    <div style="display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%;">
+      <!-- Row 1: stat cards full width -->
+      <div style="grid-column: 1 / -1;" id="cc-stat-cards"></div>
+
+      <!-- Row 2 left: factory map + 3 small panels below -->
+      <div style="display: grid; gap: 12px; grid-template-rows: minmax(0, 1.4fr) minmax(0, 1fr); min-height: 0;">
+        <div id="cc-map" class="panel glass"></div>
+        <div style="display: grid; gap: 12px; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); min-height: 0;">
+          <div id="cc-cameras" class="panel glass"></div>
+          <div id="cc-heatmap" class="panel glass"></div>
+          <div id="cc-health" class="panel glass"></div>
+        </div>
+      </div>
+
+      <!-- Row 2 right: vertical stack -->
+      <div style="display: grid; gap: 12px; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr); min-height: 0;">
+        <div id="cc-inspector" class="panel glass"></div>
+        <div id="cc-alerts" class="panel glass"></div>
+        <div id="cc-throughput" class="panel glass"></div>
+      </div>
+
+      <!-- Row 3: full width -->
+      <div style="grid-column: 1 / -1; display: grid; gap: 12px; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);">
+        <div id="cc-playback" class="panel glass"></div>
+        <div id="cc-gateways" class="panel glass"></div>
+      </div>
+    </div>
+  `;
+  renderStatCards(document.getElementById('cc-stat-cards'));
+  renderFactoryMap(document.getElementById('cc-map'));
+  renderCartInspector(document.getElementById('cc-inspector'));
+  renderAlertsPanel(document.getElementById('cc-alerts'));
+  renderThroughputPanel(document.getElementById('cc-throughput'));
+  renderCameraGrid(document.getElementById('cc-cameras'));
+  renderHeatmapPanel(document.getElementById('cc-heatmap'));
+  renderSystemHealth(document.getElementById('cc-health'));
+  renderPlaybackBar(document.getElementById('cc-playback'));
+  renderGatewayStrip(document.getElementById('cc-gateways'));
+}
+
+/* ============== STAT CARDS ============== */
+function renderStatCards(el) {
+  const carts = [...state.carts.values()];
+  const moving = carts.filter(c => cartStatus(c) === 'moving').length;
+  const idle = carts.filter(c => cartStatus(c) === 'idle').length;
+  const avgConf = carts.length ? (carts.reduce((s, c) => s + (c.confidence || 0), 0) / carts.length) * 100 : 0;
+  const onlineGw = state.gateways.filter(g => g.online).length;
+
+  const cards = [
+    { label: 'Active Carts', value: moving, total: carts.length, color: 'var(--electric)', accent: '#3B82F6', delta: '+3.2', deltaPositive: true, series: state.rateHistory },
+    { label: 'Idle Carts', value: idle, total: carts.length, color: 'var(--warn)', accent: '#F59E0B', delta: '-1.1', deltaPositive: false, series: state.rateHistory.map((v, i) => 30 + Math.sin(i / 3) * 8) },
+    { label: 'Tracking Confidence', value: avgConf.toFixed(1) + '%', color: 'var(--success)', accent: '#10B981', delta: '+0.4', deltaPositive: true, series: state.packetHistory },
+    { label: 'Gateways Online', value: `${onlineGw}/${state.gateways.length || '—'}`, color: 'var(--cyan)', accent: '#06B6D4', delta: '0.0', deltaPositive: true, series: state.packetHistory.map(v => v + 5) },
+  ];
+  el.innerHTML = `
+    <div class="stat-cards">
+      ${cards.map((c, i) => `
+        <div class="stat-card glass fade-in" style="--accent-color: ${c.accent}; animation-delay: ${i * 50}ms;">
+          <div class="stat-card-header">
+            <div>
+              <div class="stat-card-label">${c.label}</div>
+              <div class="stat-card-value ticker">${c.value}${c.total !== undefined ? `<span class="total">/${c.total}</span>` : ''}</div>
+            </div>
+            <div class="stat-card-delta ${c.deltaPositive ? 'text-success' : 'text-danger'}">
+              <svg width="12" height="12"><use href="#${c.deltaPositive ? 'i-arrow-up-right' : 'i-arrow-down-right'}"/></svg>
+              ${c.delta}%
+            </div>
+          </div>
+          <div class="stat-card-spark"><canvas id="spark-${i}" role="img" aria-label="${c.label} sparkline"></canvas></div>
+        </div>
+      `).join('')}
+    </div>
+  `;
+  cards.forEach((c, i) => drawSparkline(`spark-${i}`, c.series, c.accent));
+}
+function drawSparkline(id, data, color) {
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  const g = ctx.getContext('2d').createLinearGradient(0, 0, 0, 48);
+  g.addColorStop(0, color + '80');
+  g.addColorStop(1, color + '00');
+  new Chart(ctx, {
+    type: 'line',
+    data: { labels: data.map((_, i) => i), datasets: [{ data, borderColor: color, borderWidth: 1.5, fill: true, backgroundColor: g, pointRadius: 0, tension: 0.35 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { enabled: false } }, scales: { x: { display: false }, y: { display: false } } },
+  });
+}
+
+/* ============== FACTORY MAP ============== */
+function renderFactoryMap(panel) {
+  // In replay mode, override cart zone_id with historical zone at replayTime
+  const liveCarts = [...state.carts.values()];
+  const carts = state.replayMode
+    ? liveCarts.map(c => ({ ...c, zone_id: getCartZoneAtTime(c.beacon_mac, state.replayTime) }))
+    : liveCarts;
+
+  const movingCount = carts.filter(c => cartStatus(c) === 'moving').length;
+  const filterZone = state.cartFilterZone;
+  const search = state.searchQuery;
+  const visibleCarts = filterZone ? carts.filter(c => c.zone_id === filterZone) : carts;
+  const matchedMacs = new Set(
+    search
+      ? carts.filter(c => c.beacon_mac.toLowerCase().includes(search) || (ZONE_NAME[c.zone_id] || '').toLowerCase().includes(search)).map(c => c.beacon_mac)
+      : carts.map(c => c.beacon_mac)
+  );
+
+  panel.innerHTML = `
+    <div class="panel-header">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <span style="position: relative; display: inline-flex; height: 10px; width: 10px;">
+            <span class="pulse-ring" style="position: absolute; inset: 0; border-radius: 50%; background: ${state.replayMode ? 'var(--warn)' : 'var(--success)'}; opacity: 0.7;"></span>
+            <span style="position: relative; height: 10px; width: 10px; border-radius: 50%; background: ${state.replayMode ? 'var(--warn)' : 'var(--success)'};"></span>
+          </span>
+          <h2 class="panel-title">${state.replayMode ? 'Factory Floor · Replay' : 'Factory Floor · Live'}</h2>
+        </div>
+        ${state.replayMode ? `<div class="ticker text-warn" style="font-size: 11px;">REPLAY · ${new Date(state.replayTime).toTimeString().slice(0, 8)}</div>` :
+          `<div class="text-muted" style="font-size: 11px;">${carts.length} carts · <span class="text-electric">${movingCount} moving</span>${filterZone ? ` · <span class="text-warn">filter: ${ZONE_NAME[filterZone]}</span>` : ''}${search ? ` · <span class="text-cyan">match: ${matchedMacs.size}</span>` : ''}</div>`}
+      </div>
+      <div style="display: flex; align-items: center; gap: 4px;">
+        ${filterZone ? `<button class="chip active" onclick="clearZoneFilter()">✕ ${ZONE_NAME[filterZone]}</button>` : ''}
+        <button class="chip ${state.showCoverage ? 'active' : ''}" onclick="toggleMapOption('showCoverage')">Coverage</button>
+        <button class="chip ${state.showCartTrails ? 'active' : ''}" onclick="toggleMapOption('showCartTrails')">Trails</button>
+        <button class="chip ${state.showTrails ? 'active' : ''}" onclick="toggleMapOption('showTrails')">Anchors</button>
+        <span style="margin: 0 4px; height: 20px; width: 1px; background: var(--border);"></span>
+        ${state.replayMode
+          ? `<button class="chip active" onclick="exitReplayMode()" style="border-color: var(--warn); color: var(--warn);">⊗ Exit Replay</button>`
+          : `<button class="chip" onclick="enterReplayMode()" title="Replay last 1 hour"><svg width="11" height="11" style="vertical-align: -2px; margin-right: 4px;"><use href="#i-history"/></svg>Replay 1h</button>`
+        }
+      </div>
+    </div>
+    <div class="panel-body grid-bg" style="position: relative; overflow: hidden;">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position: absolute; inset: 0; width: 100%; height: 100%;">
+        <defs>
+          <radialGradient id="cov" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="var(--cyan)" stop-opacity="0.25"/>
+            <stop offset="60%" stop-color="var(--cyan)" stop-opacity="0.06"/>
+            <stop offset="100%" stop-color="var(--cyan)" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        ${ZONES.map(z => {
+          const isFiltered = filterZone && filterZone !== z.id;
+          const isGeofenced = (CONFIG.geofences || []).some(gf => gf.zone_id === z.id);
+          const dim = isFiltered ? 0.25 : 1;
+          return `
+            <g style="cursor: pointer; opacity: ${dim};" onclick="filterByZone('${z.id}')">
+              <rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="1.2"
+                fill="color-mix(in oklab, ${isGeofenced ? 'var(--danger)' : z.tint} ${isGeofenced ? '14' : '8'}%, transparent)"
+                stroke="color-mix(in oklab, ${isGeofenced ? 'var(--danger)' : z.tint} ${isGeofenced ? '60' : '35'}%, transparent)"
+                stroke-width="${isGeofenced ? '0.25' : '0.15'}" stroke-dasharray="${isGeofenced ? '0.4 0.4' : '0.6 0.6'}"/>
+              <text x="${z.x + 1}" y="${z.y + 2.5}" font-size="1.4" fill="white" opacity="0.55" font-weight="500">${z.name}${isGeofenced ? ' ⚠' : ''}</text>
+            </g>
+          `;
+        }).join('')}
+        ${state.showCoverage ? ZONES.filter(z => z.id !== 'aisle' && z.id !== 'dispatch').map(z => {
+          if (filterZone && filterZone !== z.id) return '';
+          const cx = z.x + z.w / 2, cy = z.y + z.h / 2;
+          return `<circle cx="${cx}" cy="${cy}" r="${Math.max(z.w, z.h) * 0.6}" fill="url(#cov)"/>`;
+        }).join('') : ''}
+        ${state.showTrails ? ZONES.filter(z => z.id !== 'aisle').map(z => {
+          if (filterZone && filterZone !== z.id) return '';
+          const cx = z.x + z.w / 2, cy = z.y + z.h / 2;
+          const gwId = `GW-${z.id.toUpperCase()}-01`;
+          const online = state.gateways.find(g => g.id === gwId)?.online ?? true;
+          const c = online ? 'var(--cyan)' : 'var(--danger)';
+          return `<g><circle cx="${cx}" cy="${cy}" r="0.7" fill="${c}"/><circle cx="${cx}" cy="${cy}" r="1.6" fill="none" stroke="${c}" stroke-opacity="0.4" stroke-width="0.1"/></g>`;
+        }).join('') : ''}
+        ${state.showCartTrails && !state.replayMode ? visibleCarts.map(c => {
+          const trail = state.trails.get(c.beacon_mac);
+          if (!trail || trail.length < 2) return '';
+          const status = cartStatus(c);
+          const color = STATUS_COLOR[status];
+          const sel = state.selectedCartMac === c.beacon_mac;
+          const opacity = sel ? 0.85 : (matchedMacs.has(c.beacon_mac) ? 0.45 : 0.12);
+          const strokeW = sel ? 0.45 : 0.25;
+          const points = trail.map(p => `${p.x},${p.y}`).join(' ');
+          return `<polyline points="${points}" fill="none" stroke="${color}" stroke-opacity="${opacity}" stroke-width="${strokeW}" stroke-linecap="round" stroke-linejoin="round"/>`;
+        }).join('') : ''}
+      </svg>
+      <div id="map-carts" style="position: absolute; inset: 0; pointer-events: none;">
+        ${visibleCarts.map(c => {
+          const pos = cartPosition(c.beacon_mac, c.zone_id);
+          const status = cartStatus(c);
+          const color = STATUS_COLOR[status];
+          const sel = state.selectedCartMac === c.beacon_mac;
+          const matched = matchedMacs.has(c.beacon_mac);
+          const dimmed = search && !matched;
+          const highlighted = search && matched && search.length > 0;
+          return `
+            <button class="cart-marker" data-mac="${c.beacon_mac}" onclick="selectCart('${c.beacon_mac}')" style="
+              position: absolute; left: ${pos.x}%; top: ${pos.y}%;
+              transform: translate(-50%, -50%); pointer-events: auto;
+              background: transparent; border: none; padding: 0; cursor: pointer;
+              transition: left 0.6s linear, top 0.6s linear, opacity 0.2s;
+              opacity: ${dimmed ? 0.25 : 1};
+            ">
+              <div style="position: relative;">
+                ${(status === 'moving' || highlighted) ? `<span class="pulse-ring" style="position: absolute; inset: -2px; border-radius: 50%; background: ${highlighted ? 'var(--cyan)' : color}; opacity: ${highlighted ? 0.7 : 0.4};"></span>` : ''}
+                <span style="position: relative; display: block; height: ${sel || highlighted ? 14 : 10}px; width: ${sel || highlighted ? 14 : 10}px; border-radius: 50%; background: ${color}; box-shadow: 0 0 10px ${color}, 0 0 22px ${color};${highlighted ? ' outline: 2px solid var(--cyan); outline-offset: 2px;' : ''}"></span>
+              </div>
+              ${sel ? `<div class="glass" style="position: absolute; left: 14px; top: -4px; padding: 3px 6px; border-radius: 4px; font-size: 10px; white-space: nowrap; font-family: 'JetBrains Mono', monospace;">${c.beacon_mac.slice(-8)}</div>` : ''}
+            </button>
+          `;
+        }).join('')}
+      </div>
+      <!-- Minimap -->
+      <div class="glass" style="position: absolute; bottom: 12px; right: 12px; width: 176px; height: 112px; border-radius: 6px; overflow: hidden;">
+        <div class="grid-bg" style="position: absolute; inset: 0; opacity: 0.5;"></div>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position: absolute; inset: 0; width: 100%; height: 100%;">
+          ${ZONES.map(z => `<rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" fill="color-mix(in oklab, ${z.tint} 16%, transparent)"/>`).join('')}
+          ${visibleCarts.map(c => {
+            const p = cartPosition(c.beacon_mac, c.zone_id);
+            return `<circle cx="${p.x}" cy="${p.y}" r="1.2" fill="${STATUS_COLOR[cartStatus(c)]}"/>`;
+          }).join('')}
+        </svg>
+        <div style="position: absolute; top: 4px; left: 8px; font-size: 9px; letter-spacing: 0.2em; color: var(--muted);">MINIMAP</div>
+      </div>
+      <!-- Legend -->
+      <div class="glass" style="position: absolute; bottom: 12px; left: 12px; padding: 6px 12px; border-radius: 6px; display: flex; gap: 12px; font-size: 11px;">
+        ${['moving', 'idle', 'alert', 'low_confidence', 'offline'].map(s => `
+          <div style="display: flex; align-items: center; gap: 6px; text-transform: capitalize;">
+            <span style="height: 8px; width: 8px; border-radius: 50%; background: ${STATUS_COLOR[s]}; box-shadow: 0 0 8px ${STATUS_COLOR[s]};"></span>
+            <span class="text-muted">${s.replace('_', ' ')}</span>
+          </div>
+        `).join('')}
+      </div>
+      ${state.replayMode ? `
+        <!-- Replay scrubber overlay -->
+        <div class="glass" style="position: absolute; top: 12px; left: 50%; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; display: flex; align-items: center; gap: 10px; min-width: 360px; border-color: var(--warn);">
+          <button class="icon-btn" onclick="toggleReplayPlay()" style="height: 28px; width: 28px; border-color: var(--warn); color: var(--warn);">
+            <svg width="12" height="12"><use href="#${state.replayPlaying ? 'i-pause' : 'i-play'}"/></svg>
+          </button>
+          <span class="ticker text-muted-2" style="font-size: 10px; width: 56px;">${new Date(Date.now() - 60 * 60 * 1000).toTimeString().slice(0, 5)}</span>
+          <input type="range" min="0" max="100" step="0.5" value="${((state.replayTime - (Date.now() - 60 * 60 * 1000)) / (60 * 60 * 1000) * 100).toFixed(1)}" oninput="setReplayProgress(this.value)" style="flex: 1; accent-color: var(--warn);" />
+          <span class="ticker text-muted-2" style="font-size: 10px; width: 56px; text-align: right;">${new Date().toTimeString().slice(0, 5)}</span>
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+function toggleMapOption(key) { state[key] = !state[key]; render(); }
+function filterByZone(zoneId) {
+  if (zoneId === 'aisle') return;  // not a real production zone
+  state.cartFilterZone = state.cartFilterZone === zoneId ? null : zoneId;
+  render();
+}
+function clearZoneFilter() { state.cartFilterZone = null; render(); }
+function selectCart(mac) {
+  state.selectedCartMac = mac;
+  render();
+}
+
+/* ============== CART INSPECTOR ============== */
+function renderCartInspector(panel) {
+  const cart = state.selectedCartMac ? state.carts.get(state.selectedCartMac) : null;
+  const status = cart ? cartStatus(cart) : null;
+  const color = status ? STATUS_COLOR[status] : null;
+  panel.innerHTML = `
+    <div class="panel-header">
+      <h3 class="panel-title">Cart Inspector</h3>
+      <span class="text-electric ticker" style="font-size: 11px;">${cart ? cart.beacon_mac.slice(-8) : '—'}</span>
+    </div>
+    <div class="panel-body" style="padding: 16px;">
+      ${!cart ? `
+        <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; min-height: 200px; color: var(--muted-2); font-size: 12px; text-align: center;">
+          <svg width="32" height="32" style="opacity: 0.4; margin-bottom: 12px;"><use href="#i-radar"/></svg>
+          Select a cart on the map<br>or table to inspect.
+        </div>
+      ` : `
+        <div class="fade-in" style="display: flex; flex-direction: column; gap: 16px;">
+          <div style="display: flex; align-items: start; justify-content: space-between;">
+            <div>
+              <div style="font-size: 18px; font-weight: 600; font-family: 'JetBrains Mono', monospace;">${cart.beacon_mac.slice(-8)}</div>
+              <div class="text-muted" style="font-size: 11px; margin-top: 2px;">Full · <span class="ticker">${cart.beacon_mac}</span></div>
+            </div>
+            <span class="status-badge" style="color: ${color}; border-color: color-mix(in oklab, ${color} 50%, transparent); background: color-mix(in oklab, ${color} 10%, transparent);">${status.replace('_', ' ')}</span>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            ${field('i-mappin', 'Zone', ZONE_NAME[cart.zone_id] || cart.zone_id)}
+            ${field('i-gauge', 'Confidence', ((cart.confidence || 0) * 100).toFixed(0) + '%')}
+            ${field('i-battery', 'Battery', (cart.battery !== null && cart.battery !== undefined ? cart.battery + '%' : '—'), cart.battery < 20 ? 'var(--danger)' : undefined)}
+            ${field('i-activity', 'RSSI', (cart.smoothed_rssi || 0).toFixed(1) + ' dBm')}
+            ${field('i-wifi', 'Gateway', cart.gateway_id || '—')}
+            ${field('i-radar', 'Updated', formatAge((Date.now() - new Date(cart.updated_at).getTime()) / 1000))}
+          </div>
+          <div>
+            <div style="font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px;">Battery</div>
+            <div class="battery-bar"><div class="battery-bar-fill" style="width: ${Math.max(0, Math.min(100, cart.battery || 0))}%;"></div></div>
+          </div>
+          <div>
+            <div style="font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px;">Confidence</div>
+            <div class="battery-bar"><div class="battery-bar-fill" style="width: ${((cart.confidence || 0) * 100).toFixed(0)}%; background: linear-gradient(90deg, var(--purple), var(--electric));"></div></div>
+          </div>
+          <div style="display: flex; gap: 6px;">
+            <button class="btn primary" onclick="openHistoryFor('${cart.beacon_mac}')">View history</button>
+            <button class="btn" onclick="state.selectedCartMac=null; render();">Deselect</button>
+          </div>
+        </div>
+      `}
+    </div>
+  `;
+}
+function field(icon, label, value, color) {
+  return `
+    <div class="field">
+      <div class="field-label"><svg width="11" height="11"><use href="#${icon}"/></svg>${label}</div>
+      <div class="field-value ticker" style="${color ? 'color: ' + color : ''}">${value}</div>
+    </div>
+  `;
+}
+function openHistoryFor(mac) {
+  state.cartFilterZone = null;
+  state.selectedCartMac = mac;
+  navigate('history');
+}
+
+/* ============== ALERTS PANEL ============== */
+function renderAlertsPanel(panel) {
+  const SEV_COLOR = { low: 'var(--cyan)', medium: 'var(--warn)', high: '#FB923C', critical: 'var(--danger)' };
+  const unack = state.alerts.length;
+  panel.innerHTML = `
+    <div class="panel-header">
+      <h3 class="panel-title">Realtime Alerts</h3>
+      <span class="text-danger" style="font-size: 11px; display: flex; align-items: center; gap: 4px;">
+        <svg width="12" height="12"><use href="#i-warning"/></svg>${unack} active
+      </span>
+    </div>
+    <div class="panel-body">
+      ${state.alerts.length === 0 ? `<div class="text-muted-2" style="padding: 24px; text-align: center; font-size: 12px;">No active alerts.<br>All systems nominal.</div>` :
+        state.alerts.slice(0, 30).map(a => {
+          const c = SEV_COLOR[a.severity];
+          return `
+            <div class="fade-in" onclick="selectCart('${a.mac}')" style="padding: 10px 16px; display: flex; align-items: start; gap: 10px; border-bottom: 1px solid var(--border); cursor: pointer;">
+              <span style="margin-top: 4px; height: 8px; width: 8px; border-radius: 50%; flex-shrink: 0; background: ${c}; box-shadow: 0 0 10px ${c};"></span>
+              <div style="flex: 1; min-width: 0;">
+                <div style="display: flex; align-items: center; gap: 8px; font-size: 12px;">
+                  <span style="font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; color: ${c};">${a.type}</span>
+                  <span class="text-muted-2 ticker" style="font-size: 10px;">${relTime(a.ts)}</span>
+                </div>
+                <div class="text-muted" style="font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(a.message)}</div>
+              </div>
+              <button onclick="event.stopPropagation(); ackAlert('${a.id}')" class="chip" style="font-size: 9px; padding: 2px 6px; height: 22px;">ACK</button>
+            </div>
+          `;
+        }).join('')}
+    </div>
+  `;
+}
+function ackAlert(id) {
+  state.alerts = state.alerts.filter(a => a.id !== id);
+  render();
+}
+
+/* ============== THROUGHPUT PANEL ============== */
+function renderThroughputPanel(panel) {
+  panel.innerHTML = `
+    <div class="panel-header">
+      <h3 class="panel-title">Throughput · Last 30s</h3>
+      <span class="text-electric" style="font-size: 11px;">REALTIME</span>
+    </div>
+    <div class="panel-body" style="padding: 8px;">
+      <canvas id="throughput-chart" role="img" aria-label="Realtime packet throughput"></canvas>
+    </div>
+  `;
+  const ctx = document.getElementById('throughput-chart');
+  if (!ctx) return;
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: state.rateHistory.map((_, i) => i),
+      datasets: [{ data: state.rateHistory, borderColor: '#3B82F6', borderWidth: 2, pointRadius: 0, tension: 0.4, fill: false }],
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { enabled: true, backgroundColor: '#121C2E', borderColor: 'rgba(255,255,255,0.1)', borderWidth: 1 } }, scales: { x: { display: false }, y: { display: false } } },
+  });
+}
+
+/* ============== CAMERA GRID (placeholder for missing infra) ============== */
+function renderCameraGrid(panel) {
+  // Synthetic 4 cameras matching factory zones
+  const cameras = [
+    { id: 'CAM-LOAD', name: 'Loading-01', zone: 'Loading', online: true },
+    { id: 'CAM-MLA', name: 'MLineA-01', zone: 'Machine A', online: true },
+    { id: 'CAM-PACK', name: 'Packing-01', zone: 'Packing', online: true },
+    { id: 'CAM-DISP', name: 'Dispatch-01', zone: 'Dispatch', online: false },
+  ];
+  panel.innerHTML = `
+    <div class="panel-header">
+      <h3 class="panel-title">CCTV · AI Vision</h3>
+      <div class="text-muted" style="font-size: 11px;">${state.selectedCartMac ? `Auto-following <span class="text-electric">${state.selectedCartMac.slice(-8)}</span>` : 'Grid view'}</div>
+    </div>
+    <div class="panel-body" style="padding: 8px;">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; height: 100%;">
+        ${cameras.map((cam, i) => {
+          const detections = (Date.now() / 1000 + i * 7) % 100;
+          return `
+            <div class="scanline" style="position: relative; aspect-ratio: 16/9; border-radius: 6px; overflow: hidden; border: 1px solid ${cam.online ? 'rgba(255,255,255,0.06)' : 'rgba(239,68,68,0.4)'};">
+              <div class="grid-bg" style="position: absolute; inset: 0; opacity: 0.6;"></div>
+              <div style="position: absolute; inset: 0; background: radial-gradient(120% 80% at 30% 30%, rgba(59,130,246,0.25), transparent 60%), radial-gradient(120% 80% at 70% 70%, rgba(139,92,246,0.2), transparent 60%);"></div>
+              ${cam.online ? `
+                <div style="position: absolute; left: ${20 + (i * 7) % 50}%; top: ${30 + (i * 5) % 30}%; width: 30%; height: 32%; border: 1px solid rgba(59,130,246,0.8); box-shadow: 0 0 0 1px rgba(59,130,246,0.3);">
+                  <span style="position: absolute; top: -14px; left: 0; font-size: 9px; background: rgba(59,130,246,0.9); color: white; padding: 1px 4px; border-radius: 2px;">cart-${1000 + i}</span>
+                </div>
+              ` : `
+                <div style="position: absolute; inset: 0; display: grid; place-items: center; color: var(--danger); font-size: 11px; letter-spacing: 0.1em;">SIGNAL LOST</div>
+              `}
+              <div style="position: absolute; top: 6px; left: 8px; display: flex; align-items: center; gap: 5px; font-size: 10px;">
+                <span style="height: 6px; width: 6px; border-radius: 50%; background: ${cam.online ? 'var(--success)' : 'var(--danger)'};"></span>
+                <svg width="11" height="11" style="opacity: 0.7;"><use href="#i-camera"/></svg>
+                <span style="font-weight: 500;">${cam.name}</span>
+              </div>
+              <div style="position: absolute; top: 6px; right: 8px; font-size: 9px; opacity: 0.7; font-family: 'JetBrains Mono', monospace;">REC · ${15 + i * 4}fps</div>
+              <div style="position: absolute; bottom: 6px; left: 8px; right: 8px; display: flex; justify-content: space-between; font-size: 10px; opacity: 0.7;">
+                <span>${cam.zone}</span>
+                <span>${Math.floor(detections)} det.</span>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+/* ============== HEATMAP PANEL ============== */
+function renderHeatmapPanel(panel) {
+  const carts = [...state.carts.values()];
+  const cols = 14, rows = 8;
+  const grid = Array.from({ length: rows }, () => Array(cols).fill(0));
+  carts.forEach(c => {
+    const pos = cartPosition(c.beacon_mac, c.zone_id);
+    const cx = Math.min(cols - 1, Math.floor((pos.x / 100) * cols));
+    const cy = Math.min(rows - 1, Math.floor((pos.y / 100) * rows));
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const x = cx + dx, y = cy + dy;
+      if (x >= 0 && y >= 0 && x < cols && y < rows) grid[y][x] += dx === 0 && dy === 0 ? 1 : 0.4;
+    }
+  });
+  const max = Math.max(1, ...grid.flat());
+  panel.innerHTML = `
+    <div class="panel-header">
+      <h3 class="panel-title">Traffic Density</h3>
+      <div style="display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--muted-2);">
+        low
+        <span style="height: 8px; width: 60px; border-radius: 4px; background: linear-gradient(90deg, var(--electric), var(--purple), var(--danger));"></span>
+        high
+      </div>
+    </div>
+    <div class="panel-body" style="padding: 12px;">
+      <div style="display: grid; gap: 3px; grid-template-columns: repeat(${cols}, 1fr); grid-template-rows: repeat(${rows}, 1fr); height: 100%;">
+        ${grid.flat().map((v, i) => {
+          const t = v / max;
+          let color;
+          if (t < 0.34)      color = `color-mix(in oklab, var(--electric) ${15 + t * 180}%, transparent)`;
+          else if (t < 0.67) color = `color-mix(in oklab, var(--purple) ${30 + t * 120}%, transparent)`;
+          else               color = `color-mix(in oklab, var(--danger) ${40 + t * 100}%, transparent)`;
+          return `<div style="border-radius: 2px; background: ${color}; ${t > 0.6 ? `box-shadow: inset 0 0 12px ${color};` : ''}"></div>`;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+/* ============== SYSTEM HEALTH ============== */
+function renderSystemHealth(panel) {
+  const carts = [...state.carts.values()];
+  const conf = carts.length ? (carts.reduce((s, c) => s + (c.confidence || 0), 0) / carts.length) * 100 : 0;
+  const services = [
+    { name: 'MQTT Broker', value: state.health.api ? 99.98 : 0, color: 'var(--electric)' },
+    { name: 'Redis Cluster', value: state.health.redis ? 99.91 : 0, color: 'var(--cyan)' },
+    { name: 'API Gateway', value: state.health.api ? 99.74 : 0, color: 'var(--success)' },
+    { name: 'PostgreSQL', value: state.health.api ? 99.99 : 0, color: 'var(--purple)' },
+    { name: 'Live WebSocket', value: state.health.ws ? 99.85 : 0, color: 'var(--warn)' },
+  ];
+  const allOk = state.health.api && state.health.ws && state.health.redis;
+  panel.innerHTML = `
+    <div class="panel-header">
+      <h3 class="panel-title">System Health</h3>
+      <span class="${allOk ? 'text-success' : 'text-warn'}" style="font-size: 11px;">${allOk ? 'All systems nominal' : 'Degraded'}</span>
+    </div>
+    <div class="panel-body" style="padding: 16px; display: flex; flex-direction: column; gap: 16px;">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; flex: 1; min-height: 0;">
+        <div style="position: relative; min-height: 120px;">
+          <canvas id="health-radial" role="img" aria-label="Tracking confidence"></canvas>
+          <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none;">
+            <div class="ticker" style="font-size: 22px; font-weight: 600;">${conf.toFixed(1)}<span style="font-size: 12px; color: var(--muted);">%</span></div>
+            <div style="font-size: 9px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted);">Confidence</div>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          ${services.map(s => `
+            <div>
+              <div style="display: flex; justify-content: space-between; font-size: 11px;">
+                <span class="text-muted">${s.name}</span>
+                <span class="ticker" style="color: ${s.color};">${s.value.toFixed(2)}%</span>
+              </div>
+              <div style="height: 3px; background: rgba(255, 255, 255, 0.05); border-radius: 2px; margin-top: 4px; overflow: hidden;">
+                <div style="height: 100%; width: ${s.value}%; background: ${s.color}; box-shadow: 0 0 8px ${s.color};"></div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;">
+        ${[
+          { l: 'CPU',  v: 38, c: 'var(--electric)' },
+          { l: 'GPU',  v: 64, c: 'var(--purple)' },
+          { l: 'MEM',  v: 52, c: 'var(--cyan)' },
+          { l: 'NET',  v: 22, c: 'var(--success)', s: 'ms' },
+        ].map(r => `
+          <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border); padding: 6px 8px; border-radius: 6px;">
+            <div style="font-size: 9px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted);">${r.l}</div>
+            <div class="ticker" style="font-size: 14px; font-weight: 500; color: ${r.c};">${r.v}${r.s || '%'}</div>
+            <div style="height: 2px; background: rgba(255,255,255,0.05); border-radius: 1px; margin-top: 4px; overflow: hidden;">
+              <div style="height: 100%; width: ${Math.min(100, r.v)}%; background: ${r.c};"></div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+  const ctx = document.getElementById('health-radial');
+  if (!ctx) return;
+  new Chart(ctx, {
+    type: 'doughnut',
+    data: { datasets: [{ data: [conf, 100 - conf], backgroundColor: ['#3B82F6', 'rgba(255,255,255,0.05)'], borderWidth: 0, circumference: 280, rotation: 220 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { display: false }, tooltip: { enabled: false } } },
+  });
+}
+
+/* ============== PLAYBACK BAR ============== */
+function renderPlaybackBar(panel) {
+  panel.innerHTML = `
+    <div style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; height: 100%;">
+      <div style="display: flex; align-items: center; gap: 4px;">
+        <button class="icon-btn"><svg width="13" height="13"><use href="#i-skip-back"/></svg></button>
+        <button class="icon-btn"><svg width="13" height="13"><use href="#i-rewind"/></svg></button>
+        <button class="icon-btn glow-electric" style="background: color-mix(in oklab, var(--electric) 15%, transparent); border-color: color-mix(in oklab, var(--electric) 40%, transparent); color: var(--electric);"><svg width="13" height="13"><use href="#i-pause"/></svg></button>
+        <button class="icon-btn"><svg width="13" height="13"><use href="#i-fast-forward"/></svg></button>
+        <button class="icon-btn"><svg width="13" height="13"><use href="#i-skip-forward"/></svg></button>
+      </div>
+      <div class="text-muted ticker" style="font-size: 11px; width: 64px;">${new Date().toTimeString().slice(0, 8)}</div>
+      <div style="position: relative; flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.05); cursor: pointer;">
+        <div style="position: absolute; left: 0; top: 0; height: 100%; width: 72%; border-radius: 3px; background: linear-gradient(90deg, var(--electric), var(--cyan));"></div>
+        <div style="position: absolute; top: -4px; left: 72%; height: 14px; width: 14px; border-radius: 50%; background: white; border: 2px solid var(--electric); transform: translateX(-50%); box-shadow: 0 0 10px var(--electric);"></div>
+        ${[15, 32, 48, 67, 84].map(p => `<span style="position: absolute; top: 50%; left: ${p}%; transform: translateY(-50%); height: 10px; width: 2px; background: rgba(245, 158, 11, 0.7);"></span>`).join('')}
+      </div>
+      <div class="text-muted ticker" style="font-size: 11px; width: 64px; text-align: right;">23:59:59</div>
+      <div style="display: flex; align-items: center; gap: 4px;">
+        ${[0.5, 1, 2, 4].map(s => `<button class="chip ${s === 1 ? 'active' : ''}">${s}×</button>`).join('')}
+      </div>
+    </div>
+  `;
+}
+
+/* ============== GATEWAY STRIP ============== */
+function renderGatewayStrip(panel) {
+  const carts = [...state.carts.values()];
+  const seen = new Map();
+  for (const c of carts) {
+    if (!c.gateway_id) continue;
+    const e = seen.get(c.gateway_id) || { count: 0, lastSeen: 0, rssis: [] };
+    e.count++;
+    e.lastSeen = Math.max(e.lastSeen, new Date(c.updated_at).getTime());
+    e.rssis.push(c.smoothed_rssi || -100);
+    seen.set(c.gateway_id, e);
+  }
+  const expected = ZONES.filter(z => z.id !== 'aisle').map(z => `GW-${z.id.toUpperCase()}-01`);
+  const allIds = [...new Set([...seen.keys(), ...expected])].sort();
+  state.gateways = allIds.map(id => {
+    const e = seen.get(id) || { count: 0, lastSeen: 0, rssis: [] };
+    const ageS = e.lastSeen ? (Date.now() - e.lastSeen) / 1000 : Infinity;
+    return {
+      id, name: id, online: ageS < 30, count: e.count, lastSeen: e.lastSeen,
+      rssi: e.rssis.length ? Math.round(e.rssis.reduce((a, b) => a + b, 0) / e.rssis.length) : -100,
+      cpu: 25 + ((id.charCodeAt(3) || 0) % 40),
+      temp: 35 + ((id.charCodeAt(4) || 0) % 25),
+      packetRate: e.count * 4,
+      connectedCarts: e.count,
+    };
+  });
+  const onlineCount = state.gateways.filter(g => g.online).length;
+  panel.innerHTML = `
+    <div class="panel-header">
+      <h3 class="panel-title">Gateway Infrastructure</h3>
+      <span class="text-success" style="font-size: 11px;">${onlineCount}/${state.gateways.length} online</span>
+    </div>
+    <div class="panel-body" style="padding: 12px;">
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px;">
+        ${state.gateways.map(g => `
+          <div style="position: relative; padding: 10px; border-radius: 6px; border: 1px solid var(--border); background: rgba(255,255,255,0.02); overflow: hidden;">
+            <div style="display: flex; align-items: center; justify-content: space-between;">
+              <span style="font-size: 12px; font-weight: 500; font-family: 'JetBrains Mono', monospace;">${g.id.replace('GW-', '').replace('-01', '')}</span>
+              <span style="font-size: 9px; letter-spacing: 0.15em; ${g.online ? 'color: var(--success);' : 'color: var(--danger);'}">${g.online ? 'ONLINE' : 'OFFLINE'}</span>
+            </div>
+            <div style="margin-top: 8px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; font-size: 10px; color: var(--muted-2);">
+              <div class="ticker" style="display: flex; align-items: center; gap: 3px;"><svg width="10" height="10"><use href="#i-wifi"/></svg>${g.rssi}</div>
+              <div class="ticker" style="display: flex; align-items: center; gap: 3px;"><svg width="10" height="10"><use href="#i-cpu"/></svg>${g.cpu}%</div>
+              <div class="ticker" style="display: flex; align-items: center; gap: 3px;"><svg width="10" height="10"><use href="#i-thermometer"/></svg>${g.temp}°</div>
+            </div>
+            <div style="height: 3px; border-radius: 2px; background: rgba(255,255,255,0.05); margin-top: 8px; overflow: hidden;">
+              <div style="height: 100%; width: ${Math.min(100, g.packetRate / 5 * 100)}%; background: linear-gradient(90deg, var(--cyan), var(--electric));"></div>
+            </div>
+            <div style="margin-top: 4px; display: flex; align-items: center; justify-content: space-between; font-size: 10px;">
+              <span class="ticker text-muted-2">${g.packetRate} pkt/s</span>
+              <span class="text-electric">${g.connectedCarts} carts</span>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderLiveTrackingStrip(panel, liveTruck) {
+  const outsideTrucks = TRUCKS.filter(t => t.status === 'out').length;
+  const insideTrucks = TRUCKS.length - outsideTrucks;
+  const liveLabel = liveTruck ? `${liveTruck.id} · ${liveTruck.status === 'out' ? 'On Route' : 'Idle'}` : 'Fleet Live Overview';
+  const overallHealth = state.health.api && state.health.ws && state.health.redis ? 'Healthy' : 'Degraded';
+  panel.innerHTML = `
+    <div style="display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr));">
+      <div style="padding: 14px 16px; border-radius: var(--r-xl); background: rgba(255,255,255,0.04); border: 1px solid var(--border);">
+        <div style="font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.12em;">Live tracking</div>
+        <div style="margin-top: 8px; font-size: 20px; font-weight: 700;">${liveLabel}</div>
+        <div style="font-size: 11px; color: var(--muted); margin-top: 8px;">Outside: ${outsideTrucks} · Inside: ${insideTrucks}</div>
+      </div>
+      <div style="padding: 14px 16px; border-radius: var(--r-xl); background: rgba(255,255,255,0.04); border: 1px solid var(--border);">
+        <div style="font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.12em;">Operations health</div>
+        <div style="margin-top: 8px; font-size: 20px; font-weight: 700; color: ${overallHealth === 'Healthy' ? 'var(--success)' : 'var(--warn)'};">${overallHealth}</div>
+        <div style="display: flex; gap: 10px; align-items: center; margin-top: 10px; font-size: 11px; color: var(--muted);">
+          <span>${state.health.api ? 'API' : 'API ✗'}</span>
+          <span>${state.health.ws ? 'WS' : 'WS ✗'}</span>
+          <span>${state.health.redis ? 'REDIS' : 'REDIS ✗'}</span>
+        </div>
+      </div>
+      <div style="padding: 14px 16px; border-radius: var(--r-xl); background: rgba(255,255,255,0.04); border: 1px solid var(--border);">
+        <div style="font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.12em;">Route trucks</div>
+        <div style="margin-top: 8px; font-size: 20px; font-weight: 700;">${outsideTrucks}</div>
+        <div style="font-size: 11px; color: var(--muted); margin-top: 8px;">currently outside the plant</div>
+      </div>
+    </div>
+  `;
+}
+
+/* ============================================================
+ * FULL-PAGE VIEWS
+ * ============================================================ */
+function renderLiveTracking(root) {
+  const liveTruck = state.selectedTruckId ? getTruckById(state.selectedTruckId) : null;
+  if (liveTruck && liveTruck.status === 'out') {
+    renderTruckLiveView(root, liveTruck);
+    return;
+  }
+
+  root.innerHTML = `
+    <div style="display: grid; gap: 12px; height: 100%; grid-template-rows: auto minmax(0, 1fr);">
+      <div id="lt-strip" class="panel glass"></div>
+      <div style="display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) 360px; min-height: 0;">
+        <div id="lt-map" class="panel glass" style="min-height: 0;"></div>
+        <div id="lt-table" class="panel glass" style="min-height: 0; display: flex; flex-direction: column;"></div>
+      </div>
+    </div>
+  `;
+  renderLiveTrackingStrip(document.getElementById('lt-strip'), liveTruck);
+  renderFactoryMap(document.getElementById('lt-map'));
+  renderCartTableFull(document.getElementById('lt-table'));
+}
+
+function renderTruckLiveView(root, truck) {
+  root.innerHTML = `
+    <div style="display: grid; gap: 12px; height: 100%; grid-template-rows: auto minmax(0, 1fr);">
+      <div id="lt-strip" class="panel glass"></div>
+      <div style="display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) 360px; min-height: 0;">
+        <div id="lt-map" class="panel glass" style="min-height: 0; overflow: hidden;"></div>
+        <div id="lt-panel" class="panel glass" style="min-height: 0; display: flex; flex-direction: column;"></div>
+      </div>
+    </div>
+  `;
+  renderLiveTrackingStrip(document.getElementById('lt-strip'), truck);
+  renderIndiaTruckMap(document.getElementById('lt-map'), truck);
+  renderTruckOpsPanel(document.getElementById('lt-panel'), truck);
+}
+
+function renderIndiaTruckMap(panel, truck) {
+  const marker = truck.location || { x: 68, y: 45, label: 'Outside Truck' };
+  const hub = { x: 22, y: 72, label: 'Plant Bawal-01' };
+  const routeNodes = truck.route && truck.route.length ? [hub, ...truck.route] : [hub, marker];
+  const routePoints = routeNodes.map(p => `${p.x},${p.y}`).join(' ');
+  panel.innerHTML = `
+    <div class="panel-header" style="justify-content: space-between; align-items: flex-start; gap: 14px;">
+      <div>
+        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;"><span class="pulse-ring" style="width: 10px; height: 10px; border-radius: 50%; background: var(--success);"></span><span style="font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.15em;">Logistics Live</span></div>
+        <h2 class="panel-title">${truck.id} · Outside Factory</h2>
+        <div class="text-muted" style="font-size: 11px; margin-top: 4px;">Last Out: ${new Date(truck.lastOut).toLocaleString()}</div>
+      </div>
+      <button class="chip" onclick="stopLiveTruckTracking()">Exit Route</button>
+    </div>
+    <div class="panel-body" style="padding: 0; position: relative; overflow: hidden; min-height: 0; height: calc(100% - 64px);">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" style="position: absolute; inset: 0; width: 100%; height: 100%;">
+        <defs>
+          <linearGradient id="india-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="rgba(59,130,246,0.18)" />
+            <stop offset="100%" stop-color="rgba(14,165,233,0.05)" />
+          </linearGradient>
+        </defs>
+        <path d="M12,18 L24,14 L36,16 L44,24 L52,22 L58,30 L64,34 L68,44 L70,56 L66,68 L60,76 L50,82 L38,80 L30,72 L24,62 L18,50 L14,38 Z"
+          fill="url(#india-grad)" stroke="rgba(255,255,255,0.12)" stroke-width="0.7"/>
+        <polyline points="${routePoints}" fill="none" stroke="rgba(99,179,237,0.85)" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.95" />
+        ${routeNodes.map(p => `<circle cx="${p.x}" cy="${p.y}" r="1.8" fill="rgba(59,130,246,0.95)" />`).join('')}
+        <circle cx="${hub.x}" cy="${hub.y}" r="2.8" fill="var(--electric)" />
+        <circle cx="${marker.x}" cy="${marker.y}" r="3.2" fill="var(--warn)" />
+        <path d="M${marker.x - 2.5},${marker.y - 5} l4,-4 l4,4" fill="none" stroke="var(--warn)" stroke-width="1" />
+      </svg>
+      <div style="position: absolute; top: 14px; left: 14px; padding: 10px 12px; border-radius: 8px; background: rgba(6, 182, 212, 0.08); border: 1px solid rgba(6, 182, 212, 0.16); max-width: 230px;">
+        <div style="font-size: 10px; letter-spacing: 0.15em; color: var(--muted); margin-bottom: 6px;">LIVE ROUTE</div>
+        <div style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;">${truck.location.label}</div>
+        <div style="margin-top: 6px; font-size: 11px; color: var(--muted);">ETA return: ${truck.eta}</div>
+      </div>
+      <div style="position: absolute; bottom: 12px; left: 12px; right: 12px; padding: 12px; border-radius: 10px; background: rgba(15, 23, 40, 0.96); border: 1px solid rgba(255,255,255,0.08); display: grid; gap: 10px;">
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
+          <div style="background: rgba(255,255,255,0.03); padding: 10px; border-radius: 8px;">
+            <div style="font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.15em;">Route status</div>
+            <div style="margin-top: 6px; font-size: 14px; font-weight: 600; color: var(--electric);">${truck.routeState}</div>
+          </div>
+          <div style="background: rgba(255,255,255,0.03); padding: 10px; border-radius: 8px;">
+            <div style="font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.15em;">Current speed</div>
+            <div style="margin-top: 6px; font-size: 14px; font-weight: 600; color: var(--success);">${truck.speed} km/h</div>
+          </div>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
+          <div style="background: rgba(255,255,255,0.03); padding: 10px; border-radius: 8px;">
+            <div style="font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.15em;">Last checkpoint</div>
+            <div style="margin-top: 6px; font-size: 14px; font-weight: 600;">${truck.lastCheckpoint}</div>
+          </div>
+          <div style="background: rgba(255,255,255,0.03); padding: 10px; border-radius: 8px;">
+            <div style="font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.15em;">Gate status</div>
+            <div style="margin-top: 6px; font-size: 14px; font-weight: 600; color: ${truck.status === 'out' ? 'var(--warn)' : 'var(--success)'};">${truck.status === 'out' ? 'Outside' : 'Inside'}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderTruckOpsPanel(panel, truck) {
+  const routeLabel = truck.route && truck.route.length ? truck.route.map((p, idx) => p.label || `Stop ${idx + 1}`).join(' → ') : `Plant Bawal-01 → ${truck.location.label}`;
+  const dispatch = truck.dispatchMinutes && truck.dispatchMinutes > 0 ? `${truck.dispatchMinutes}m` : '--';
+  const turnaround = truck.turnaround && truck.turnaround !== 'N/A' ? truck.turnaround : '--';
+
+  panel.innerHTML = `
+    <div class="panel-header" style="justify-content: space-between; align-items: flex-start;">
+      <div>
+        <h3 class="panel-title">Truck Logistics</h3>
+        <div class="text-muted" style="font-size: 11px; margin-top: 4px;">Live route details for ${truck.id}</div>
+      </div>
+      <button class="chip" onclick="stopLiveTruckTracking()">Exit</button>
+    </div>
+    <div style="padding: 16px; display: grid; gap: 16px; overflow: auto;">
+      <div style="display: grid; gap: 10px;">
+        <div style="display: grid; gap: 4px;"><div style="font-size: 11px; color: var(--muted);">Truck</div><div style="font-weight: 600;">${truck.id}</div></div>
+        <div style="display: grid; gap: 4px;"><div style="font-size: 11px; color: var(--muted);">Route</div><div style="font-weight: 600;">${routeLabel}</div></div>
+        <div style="display: grid; gap: 4px;"><div style="font-size: 11px; color: var(--muted);">Checkpoint</div><div style="font-weight: 600;">${truck.lastCheckpoint || 'Unknown'}</div></div>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
+        <div style="background: rgba(255,255,255,0.03); padding: 12px; border-radius: 10px;">
+          <div style="font-size: 11px; color: var(--muted);">Speed</div>
+          <div style="font-size: 22px; font-weight: 700; color: var(--electric);">${truck.speed || 0} km/h</div>
+        </div>
+        <div style="background: rgba(255,255,255,0.03); padding: 12px; border-radius: 10px;">
+          <div style="font-size: 11px; color: var(--muted);">ETA</div>
+          <div style="font-size: 22px; font-weight: 700; color: var(--success);">${truck.eta || 'TBD'}</div>
+        </div>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
+        <div style="background: rgba(255,255,255,0.03); padding: 12px; border-radius: 10px;">
+          <div style="font-size: 11px; color: var(--muted);">Dispatch delay</div>
+          <div style="font-size: 20px; font-weight: 700;">${dispatch}</div>
+        </div>
+        <div style="background: rgba(255,255,255,0.03); padding: 12px; border-radius: 10px;">
+          <div style="font-size: 11px; color: var(--muted);">Turnaround</div>
+          <div style="font-size: 20px; font-weight: 700;">${turnaround}</div>
+        </div>
+      </div>
+      <div style="padding: 14px; background: rgba(255,255,255,0.02); border: 1px solid var(--border); border-radius: 10px;">
+        <div style="font-size: 11px; color: var(--muted); margin-bottom: 8px;">Track status</div>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 600;">
+          <span>${truck.routeState}</span>
+          <span style="color: ${truck.status === 'out' ? 'var(--warn)' : 'var(--success)'};">${truck.status === 'out' ? 'Outside' : 'Inside'}</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderCartTableFull(panel) {
+  const carts = [...state.carts.values()];
+  panel.innerHTML = `
+    <div class="panel-header">
+      <h3 class="panel-title">Cart Roster</h3>
+      <span class="text-muted ticker" style="font-size: 11px;">${carts.length}</span>
+    </div>
+    <div style="padding: 8px 12px; border-bottom: 1px solid var(--border);">
+      <input type="text" id="lt-search" placeholder="Search MAC…" style="width: 100%;" />
+    </div>
+    <div class="panel-body" id="lt-tbody"></div>
+  `;
+  const renderRows = () => {
+    const q = (document.getElementById('lt-search').value || '').toLowerCase();
+    const filt = q ? carts.filter(c => c.beacon_mac.toLowerCase().includes(q) || (ZONE_NAME[c.zone_id] || '').toLowerCase().includes(q)) : carts;
+    document.getElementById('lt-tbody').innerHTML = `
+      <table class="data">
+        <thead><tr><th>MAC</th><th>Zone</th><th>Status</th><th>Battery</th><th>RSSI</th></tr></thead>
+        <tbody>
+          ${filt.map(c => {
+            const status = cartStatus(c);
+            const color = STATUS_COLOR[status];
+            return `
+              <tr class="${state.selectedCartMac === c.beacon_mac ? 'selected' : ''}" onclick="selectCart('${c.beacon_mac}')">
+                <td class="ticker">${c.beacon_mac.slice(-8)}</td>
+                <td>${ZONE_NAME[c.zone_id] || c.zone_id}</td>
+                <td><span style="font-size: 9px; padding: 2px 6px; letter-spacing: 0.1em; text-transform: uppercase; border: 1px solid; border-radius: 3px; color: ${color}; border-color: color-mix(in oklab, ${color} 50%, transparent); background: color-mix(in oklab, ${color} 10%, transparent);">${status.replace('_', ' ')}</span></td>
+                <td class="ticker">${c.battery !== null && c.battery !== undefined ? c.battery + '%' : '—'}</td>
+                <td class="ticker">${(c.smoothed_rssi || 0).toFixed(0)}</td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+    `;
+  };
+  document.getElementById('lt-search').addEventListener('input', renderRows);
+  renderRows();
+}
+
+function renderAlertsView(root) {
+  const SEV_COLOR = { low: 'var(--cyan)', medium: 'var(--warn)', high: '#FB923C', critical: 'var(--danger)' };
+  if (!state.alertsTab) state.alertsTab = 'alerts';
+  root.innerHTML = `
+    <div style="display: flex; gap: 6px; margin-bottom: 12px;">
+      <button class="chip ${state.alertsTab === 'alerts' ? 'active' : ''}" onclick="state.alertsTab='alerts'; render();">Active Alerts <span class="ticker text-muted-2" style="margin-left: 6px;">${state.alerts.length}</span></button>
+      <button class="chip ${state.alertsTab === 'anomalies' ? 'active' : ''}" onclick="state.alertsTab='anomalies'; render();">Anomalies <span class="ticker text-muted-2" style="margin-left: 6px;">${state.anomalies.length}</span></button>
+    </div>
+    <div id="alerts-body"></div>
+  `;
+  const body = document.getElementById('alerts-body');
+  if (state.alertsTab === 'alerts') {
+    const groups = { critical: [], high: [], medium: [], low: [] };
+    for (const a of state.alerts) groups[a.severity].push(a);
+    body.innerHTML = `
+      <div style="display: grid; gap: 12px; grid-template-columns: repeat(4, 1fr); margin-bottom: 12px;">
+        ${[['Critical', 'critical', 'var(--danger)'], ['High', 'high', '#FB923C'], ['Medium', 'medium', 'var(--warn)'], ['Low', 'low', 'var(--cyan)']].map(([label, key, color]) => `
+          <div class="glass" style="padding: 14px 16px; border-radius: var(--r-lg); position: relative; overflow: hidden;">
+            <div style="font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted);">${label}</div>
+            <div class="ticker" style="font-size: 26px; font-weight: 600; margin-top: 4px; color: ${color};">${groups[key].length}</div>
+            <span style="position: absolute; right: -16px; top: -16px; height: 56px; width: 56px; border-radius: 50%; background: radial-gradient(closest-side, ${color}40, transparent);"></span>
+          </div>
+        `).join('')}
+      </div>
+      <div class="panel glass">
+        <div class="panel-header"><h3 class="panel-title">All Alerts</h3><span class="text-muted ticker" style="font-size: 11px;">${state.alerts.length}</span></div>
+        <div class="panel-body">
+          ${state.alerts.length === 0 ? `<div class="text-muted-2" style="padding: 32px; text-align: center; font-size: 13px;">No active alerts.</div>` :
+            state.alerts.map(a => `
+              <div onclick="selectCart('${a.mac}'); navigate('dashboard');" style="padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; cursor: pointer;">
+                <span style="height: 8px; width: 8px; border-radius: 50%; background: ${SEV_COLOR[a.severity]}; box-shadow: 0 0 10px ${SEV_COLOR[a.severity]};"></span>
+                <span style="font-size: 11px; padding: 2px 8px; letter-spacing: 0.1em; text-transform: uppercase; border: 1px solid; border-radius: 3px; color: ${SEV_COLOR[a.severity]}; border-color: color-mix(in oklab, ${SEV_COLOR[a.severity]} 50%, transparent); background: color-mix(in oklab, ${SEV_COLOR[a.severity]} 10%, transparent);">${a.type}</span>
+                <span style="flex: 1;">${escapeHtml(a.message)}</span>
+                <span class="text-muted-2 ticker" style="font-size: 11px;">${relTime(a.ts)}</span>
+                <button onclick="event.stopPropagation(); ackAlert('${a.id}')" class="chip">ACK</button>
+              </div>
+            `).join('')}
+        </div>
+      </div>
+    `;
+  } else {
+    // Anomalies tab
+    body.innerHTML = `<div class="panel glass" style="padding: 24px;"><span class="text-muted">Analyzing patterns…</span></div>`;
+    // Compute skipped-stage anomalies async
+    (async () => {
+      const carts = [...state.carts.values()].slice(0, 50);
+      const historyMap = new Map();
+      const results = await Promise.all(carts.map(async c => {
+        try { return [c.beacon_mac, await api.history(c.beacon_mac, 24)]; }
+        catch { return [c.beacon_mac, []]; }
+      }));
+      for (const [mac, hist] of results) historyMap.set(mac, hist);
+      const skipAnomalies = detectSkippedStages(historyMap);
+      const allAnomalies = [...state.anomalies, ...skipAnomalies].sort((a, b) => b.ts - a.ts);
+
+      const grouped = {};
+      for (const a of allAnomalies) {
+        if (!grouped[a.kind]) grouped[a.kind] = [];
+        grouped[a.kind].push(a);
+      }
+      const kinds = [
+        { key: 'geofence', label: 'Geofence Violations', icon: 'i-shield', color: 'var(--danger)' },
+        { key: 'dwell',    label: 'Excessive Dwell',     icon: 'i-history', color: 'var(--warn)' },
+        { key: 'skip',     label: 'Skipped Stages',      icon: 'i-warning', color: '#FB923C' },
+      ];
+
+      body.innerHTML = `
+        <div class="glass" style="padding: 10px 14px; margin-bottom: 12px; border-radius: 8px; border-left: 3px solid var(--purple); display: flex; align-items: center; gap: 10px;">
+          <svg width="14" height="14" style="color: var(--purple);"><use href="#i-brain"/></svg>
+          <div style="font-size: 12px;" class="text-muted">
+            Rule-based detection: geofence violations, excessive dwell time (>15 min), and skipped production stages.
+          </div>
+        </div>
+        <div style="display: grid; gap: 12px; grid-template-columns: repeat(3, 1fr); margin-bottom: 12px;">
+          ${kinds.map(k => `
+            <div class="glass" style="padding: 14px 16px; border-radius: var(--r-lg); position: relative; overflow: hidden;">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <svg width="14" height="14" style="color: ${k.color};"><use href="#${k.icon}"/></svg>
+                <div style="font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted);">${k.label}</div>
+              </div>
+              <div class="ticker" style="font-size: 26px; font-weight: 600; margin-top: 4px; color: ${k.color};">${(grouped[k.key] || []).length}</div>
+              <span style="position: absolute; right: -16px; top: -16px; height: 56px; width: 56px; border-radius: 50%; background: radial-gradient(closest-side, ${k.color}40, transparent);"></span>
+            </div>
+          `).join('')}
+        </div>
+        <div class="panel glass">
+          <div class="panel-header"><h3 class="panel-title">Detected Anomalies</h3><span class="text-muted ticker" style="font-size: 11px;">${allAnomalies.length}</span></div>
+          <div class="panel-body">
+            ${allAnomalies.length === 0 ? `
+              <div style="display: flex; flex-direction: column; align-items: center; padding: 32px; color: var(--muted);">
+                <svg width="32" height="32" style="color: var(--success); margin-bottom: 10px;"><use href="#i-check"/></svg>
+                <span style="font-size: 13px;">No anomalies detected.</span>
+                <span style="font-size: 11px; margin-top: 4px;">All carts following expected production flow.</span>
+              </div>
+            ` : allAnomalies.map(a => `
+              <div onclick="selectCart('${a.mac}'); navigate('history');" style="padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; cursor: pointer;">
+                <span style="height: 8px; width: 8px; border-radius: 50%; background: ${SEV_COLOR[a.severity]}; box-shadow: 0 0 10px ${SEV_COLOR[a.severity]};"></span>
+                <span style="font-size: 11px; padding: 2px 8px; letter-spacing: 0.1em; text-transform: uppercase; border: 1px solid; border-radius: 3px; color: ${SEV_COLOR[a.severity]}; border-color: color-mix(in oklab, ${SEV_COLOR[a.severity]} 50%, transparent); background: color-mix(in oklab, ${SEV_COLOR[a.severity]} 10%, transparent);">${a.type}</span>
+                <span style="flex: 1;">${escapeHtml(a.message)}</span>
+                <span class="text-muted-2 ticker" style="font-size: 11px;">${relTime(a.ts)}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    })();
+  }
+}
+
+function renderHistoryView(root) {
+  const carts = [...state.carts.values()];
+  root.innerHTML = `
+    <div class="panel glass" style="margin-bottom: 12px;">
+      <div class="panel-header"><h3 class="panel-title">Cart History · Playback</h3></div>
+      <div style="padding: 16px; display: flex; gap: 12px;">
+        <select id="hist-mac" style="flex: 1;">
+          <option value="">— pick a cart —</option>
+          ${carts.map(c => `<option value="${c.beacon_mac}" ${state.selectedCartMac === c.beacon_mac ? 'selected' : ''}>${c.beacon_mac} · ${ZONE_NAME[c.zone_id] || c.zone_id}</option>`).join('')}
+        </select>
+        <select id="hist-hours">
+          <option value="1">1h</option>
+          <option value="6">6h</option>
+          <option value="24" selected>24h</option>
+          <option value="168">7d</option>
+        </select>
+        <button class="btn primary" onclick="loadPlayback()">Load</button>
+      </div>
+    </div>
+    <div id="playback-result"></div>
+  `;
+  if (state.selectedCartMac) loadPlayback();
+}
+async function loadPlayback() {
+  const mac = document.getElementById('hist-mac').value || state.selectedCartMac;
+  if (!mac) return;
+  const hours = parseInt(document.getElementById('hist-hours').value, 10);
+  const out = document.getElementById('playback-result');
+  out.innerHTML = `<div class="panel glass" style="padding: 24px;"><span class="text-muted">Loading…</span></div>`;
+  try {
+    const hist = await api.history(mac, hours);
+    if (!hist.length) { out.innerHTML = `<div class="panel glass" style="padding: 24px;"><span class="text-muted">No transitions in that window.</span></div>`; return; }
+    const events = hist.slice().reverse();   // chronological
+    const eventsRev = hist.slice();           // newest first
+
+    // Synthesize handoff data — operator + camera thumb per transition
+    const handoffs = eventsRev.map((h, i) => {
+      const t = new Date(h.entered_at).getTime();
+      const op = getOperatorForCartAtTime(mac, t);
+      return { ...h, operator: op, t, seed: i + mac.charCodeAt(0) };
+    });
+
+    out.innerHTML = `
+      <!-- Banner: synthetic data warning -->
+      <div class="glass" style="padding: 10px 14px; margin-bottom: 12px; border-radius: 8px; border-left: 3px solid var(--purple); display: flex; align-items: center; gap: 10px;">
+        <svg width="14" height="14" style="color: var(--purple);"><use href="#i-brain"/></svg>
+        <div style="font-size: 12px;">
+          <span style="font-weight: 500;">Operator + camera data is synthetic.</span>
+          <span class="text-muted"> Wire up real values via a <code style="font-family: 'JetBrains Mono', monospace; background: rgba(255,255,255,0.05); padding: 1px 4px; border-radius: 3px;">cart_handoffs</code> table + camera-snapshot API. See README.</span>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px; margin-bottom: 12px;">
+        <div class="panel glass">
+          <div class="panel-header"><h3 class="panel-title">Movement Timeline · ${events.length} transitions</h3></div>
+          <div style="padding: 12px; height: 320px; position: relative;"><canvas id="pb-chart" role="img"></canvas></div>
+        </div>
+        <div class="panel glass">
+          <div class="panel-header">
+            <h3 class="panel-title">Path Tracking</h3>
+            <span class="text-muted" style="font-size: 11px;">last ${events.length} hops</span>
+          </div>
+          <div style="padding: 12px; flex: 1; min-height: 0; position: relative;">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" style="width: 100%; height: 280px;" class="grid-bg">
+              ${ZONES.map(z => `
+                <rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="1.2"
+                  fill="color-mix(in oklab, ${z.tint} 8%, transparent)"
+                  stroke="color-mix(in oklab, ${z.tint} 35%, transparent)"
+                  stroke-width="0.15" stroke-dasharray="0.6 0.6"/>
+                <text x="${z.x + 1}" y="${z.y + 2.5}" font-size="1.4" fill="white" opacity="0.55" font-weight="500">${z.name}</text>
+              `).join('')}
+              ${(() => {
+                // Build path through zones in order
+                const pathPoints = events.map(h => {
+                  const z = ZONE_BY_ID[h.to_zone];
+                  if (!z) return null;
+                  return { x: z.x + z.w / 2, y: z.y + z.h / 2, t: new Date(h.entered_at).getTime() };
+                }).filter(Boolean);
+                if (pathPoints.length < 2) return '';
+                const lines = [];
+                for (let i = 1; i < pathPoints.length; i++) {
+                  const a = pathPoints[i - 1], b = pathPoints[i];
+                  const opacity = 0.3 + (i / pathPoints.length) * 0.6;
+                  lines.push(`<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--electric)" stroke-opacity="${opacity}" stroke-width="0.4" stroke-linecap="round"/>`);
+                }
+                lines.push(...pathPoints.map((p, i) => {
+                  const isLast = i === pathPoints.length - 1;
+                  const isFirst = i === 0;
+                  const c = isLast ? 'var(--success)' : isFirst ? 'var(--muted)' : 'var(--electric)';
+                  return `<circle cx="${p.x}" cy="${p.y}" r="${isLast ? 1.4 : 0.9}" fill="${c}"/>`;
+                }));
+                // Direction arrows on segments
+                return lines.join('');
+              })()}
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Operator handoff timeline -->
+      <div class="panel glass" style="margin-bottom: 12px;">
+        <div class="panel-header">
+          <h3 class="panel-title">Cart Journey · Operator Handoffs</h3>
+          <span class="text-muted" style="font-size: 11px;">${handoffs.length} handoffs</span>
+        </div>
+        <div style="padding: 8px;">
+          ${handoffs.map((h, i) => {
+            const opColor = SHIFTS[h.operator.shift].accent;
+            return `
+              <div style="display: flex; gap: 14px; padding: 12px; border-bottom: 1px solid var(--border); align-items: center;">
+                ${cameraThumbHTML(h.seed, 88, 56)}
+                <div style="flex: 1; min-width: 0;">
+                  <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                      <span class="text-muted">${h.from_zone ? ZONE_NAME[h.from_zone] : 'start'}</span>
+                      <svg width="12" height="12" style="color: var(--electric);"><use href="#i-arrow-up-right"/></svg>
+                      <span style="font-weight: 500;">${ZONE_NAME[h.to_zone]}</span>
+                    </div>
+                    ${h.left_at ? `<span class="text-muted-2 ticker" style="font-size: 11px;">dwell ${formatDuration((new Date(h.left_at) - new Date(h.entered_at)) / 1000)}</span>` : ''}
+                  </div>
+                  <div style="display: flex; align-items: center; gap: 10px; font-size: 12px;">
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                      <div style="height: 22px; width: 22px; border-radius: 50%; background: linear-gradient(135deg, ${opColor}, ${opColor}cc); display: grid; place-items: center; font-size: 9px; font-weight: 600; color: white;">${h.operator.name.split(' ').map(w => w[0]).join('')}</div>
+                      <span style="font-weight: 500;">${h.operator.name}</span>
+                      <span class="ticker text-muted-2" style="font-size: 10px;">${h.operator.code}</span>
+                    </div>
+                    <span style="height: 4px; width: 4px; border-radius: 50%; background: var(--muted-2);"></span>
+                    <span class="text-muted" style="display: flex; align-items: center; gap: 4px; font-size: 11px;">
+                      <span style="height: 6px; width: 6px; border-radius: 50%; background: ${SHIFTS[h.operator.shift].accent};"></span>
+                      ${SHIFTS[h.operator.shift].name} shift
+                    </span>
+                  </div>
+                </div>
+                <div class="ticker text-muted-2" style="font-size: 11px; text-align: right; flex-shrink: 0;">
+                  <div>${formatTime(h.t)}</div>
+                  <div style="margin-top: 2px;">${new Date(h.t).toLocaleDateString()}</div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="panel glass">
+        <div class="panel-header"><h3 class="panel-title">Raw Event Log</h3></div>
+        <div style="padding: 8px;">
+          ${events.map(h => `
+            <div style="display: flex; gap: 16px; padding: 8px 12px; border-bottom: 1px solid var(--border); align-items: center;">
+              <div class="ticker text-muted-2" style="width: 80px; font-size: 11px;">${formatTime(new Date(h.entered_at).getTime())}</div>
+              <div style="display: flex; align-items: center; gap: 8px; flex: 1;">
+                <span class="text-muted">${h.from_zone ? (ZONE_NAME[h.from_zone] || h.from_zone) : 'start'}</span>
+                <svg width="12" height="12" style="color: var(--electric);"><use href="#i-arrow-up-right"/></svg>
+                <span style="font-weight: 500;">${ZONE_NAME[h.to_zone] || h.to_zone}</span>
+              </div>
+              ${h.left_at ? `<span class="text-muted-2 ticker" style="font-size: 11px;">dwell ${formatDuration((new Date(h.left_at) - new Date(h.entered_at)) / 1000)}</span>` : ''}
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+    const zoneIdx = Object.fromEntries(ZONES.map((z, i) => [z.id, i]));
+    const points = events.map(h => ({ x: new Date(h.entered_at), y: zoneIdx[h.to_zone] ?? 0 }));
+    new Chart(document.getElementById('pb-chart'), {
+      type: 'line',
+      data: { datasets: [{ data: points, stepped: 'before', borderColor: '#3B82F6', backgroundColor: 'rgba(59,130,246,0.15)', fill: true, pointRadius: 4, pointBackgroundColor: '#3B82F6', borderWidth: 2 }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { backgroundColor: '#121C2E', borderColor: 'rgba(255,255,255,0.1)', borderWidth: 1 } }, scales: { x: { type: 'time', ticks: { color: '#64748b' }, grid: { color: 'rgba(255,255,255,0.05)' } }, y: { ticks: { color: '#64748b', callback: (v) => ZONES[v]?.name || '' }, min: -0.5, max: ZONES.length - 0.5, grid: { color: 'rgba(255,255,255,0.05)' } } } },
+    });
+  } catch (e) { out.innerHTML = `<div class="panel glass" style="padding: 24px;"><span class="text-danger">Error: ${e.message}</span></div>`; }
+}
+
+/* ============================================================
+ * TRUCK TRACKING
+ * ========================================================== */
+const TRUCKS = [
+{ id: 'TRK-001', status: 'in', lastIn: '2026-05-07T08:30:00Z', lastOut: '2026-05-06T17:45:00Z', routeState: 'At hub', speed: 0, dispatchMinutes: 0, turnaround: 'N/A', lastCheckpoint: 'Gate A1' },
+  { id: 'TRK-002', status: 'out', lastIn: '2026-05-06T09:15:00Z', lastOut: '2026-05-07T14:20:00Z', routeState: 'En route', speed: 42, dispatchMinutes: 18, turnaround: '4h 15m', lastCheckpoint: 'Jaipur bypass', location: { x: 64, y: 42, label: 'Jaipur, RJ' }, eta: '00:48', route: [ {x:22,y:72}, {x:38,y:62}, {x:54,y:52}, {x:64,y:42} ] },
+  { id: 'TRK-003', status: 'in', lastIn: '2026-05-07T10:00:00Z', lastOut: '2026-05-06T16:30:00Z', routeState: 'At hub', speed: 0, dispatchMinutes: 0, turnaround: 'N/A', lastCheckpoint: 'Loading dock' },
+  { id: 'TRK-004', status: 'out', lastIn: '2026-05-05T11:45:00Z', lastOut: '2026-05-07T12:10:00Z', routeState: 'Outbound', speed: 36, dispatchMinutes: 26, turnaround: '6h 02m', lastCheckpoint: 'Mumbai express', location: { x: 55, y: 58, label: 'Mumbai, MH' }, eta: '01:12', route: [ {x:22,y:72}, {x:34,y:67}, {x:45,y:62}, {x:55,y:58} ] },
+  { id: 'TRK-005', status: 'in', lastIn: '2026-05-07T07:20:00Z', lastOut: '2026-05-06T18:55:00Z', routeState: 'At hub', speed: 0, dispatchMinutes: 0, turnaround: 'N/A', lastCheckpoint: 'Dispatch gate' },
+];
+
+function renderTruckTracking(root) {
+  const trucks = TRUCKS;
+
+  root.innerHTML = `
+    <div class="panel glass">
+      <div class="panel-header">
+        <h3 class="panel-title">Truck Tracking</h3>
+        <span class="text-muted" style="font-size: 11px;">${trucks.length} trucks monitored</span>
+      </div>
+      <div style="padding: 16px;">
+        <div style="display: grid; gap: 8px;" id="truck-list">
+          ${trucks.map(truck => `
+            <div class="truck-item" data-truck-id="${truck.id}" data-truck-status="${truck.status}" onclick="showTruckDetail('${truck.id}')" style="cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 12px; border-radius: 8px; background: var(--surface-2); border: 1px solid var(--border); transition: all 0.2s; user-select: none;" onmouseover="this.style.background='var(--surface)'; this.style.borderColor='var(--border-strong)';" onmouseout="this.style.background='var(--surface-2)'; this.style.borderColor='var(--border)';">
+              <div style="display: flex; align-items: center; gap: 12px;">
+                <svg width="20" height="20" style="color: ${truck.status === 'in' ? 'var(--success)' : 'var(--warn)'};"><use href="#i-truck"/></svg>
+                <div>
+                  <div style="font-weight: 500;">${truck.id}</div>
+                  <div style="font-size: 11px; color: var(--muted);">Status: ${truck.status === 'in' ? 'Inside Factory' : 'Outside Factory'}</div>
+                </div>
+              </div>
+              <div style="text-align: right; font-size: 11px;">
+                <div class="text-muted">Last In: ${new Date(truck.lastIn).toLocaleString()}</div>
+                <div class="text-muted">Last Out: ${new Date(truck.lastOut).toLocaleString()}</div>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    </div>
+    <div id="truck-detail-modal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 1000; backdrop-filter: blur(4px); align-items: center; justify-content: center;">
+      <div class="glass" style="border-radius: 12px; padding: 24px; max-width: 500px; width: 90%; max-height: 80vh; overflow-y: auto;" id="modal-content">
+      </div>
+    </div>
+  `;
+
+}
+
+function showTruckDetail(truckId) {
+  const truck = TRUCKS.find(t => t.id === truckId);
+  if (!truck) return;
+  const modal = document.getElementById('truck-detail-modal');
+  const modalContent = document.getElementById('modal-content');
+  
+  const isOutside = truck.status === 'out';
+  
+  modalContent.innerHTML = `
+    <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
+      <svg width="24" height="24" style="color: ${truck.status === 'in' ? 'var(--success)' : 'var(--warn)'};"><use href="#i-truck"/></svg>
+      <div>
+        <h2 style="margin: 0; font-size: 20px; font-weight: 600;">${truck.id}</h2>
+        <div style="font-size: 12px; color: var(--muted);">Status: ${truck.status === 'in' ? 'Inside Factory' : 'Outside Factory'}</div>
+      </div>
+    </div>
+    
+    <div style="display: grid; gap: 12px; margin-bottom: 20px;">
+      <div style="padding: 12px; background: rgba(255,255,255,0.02); border: 1px solid var(--border); border-radius: 8px;">
+        <div style="font-size: 11px; color: var(--muted); margin-bottom: 4px;">Last In</div>
+        <div style="font-size: 14px; font-weight: 500;">${new Date(truck.lastIn).toLocaleString()}</div>
+      </div>
+      <div style="padding: 12px; background: rgba(255,255,255,0.02); border: 1px solid var(--border); border-radius: 8px;">
+        <div style="font-size: 11px; color: var(--muted); margin-bottom: 4px;">Last Out</div>
+        <div style="font-size: 14px; font-weight: 500;">${new Date(truck.lastOut).toLocaleString()}</div>
+      </div>
+    </div>
+    
+    ${isOutside ? `
+      <div style="display: grid; gap: 8px; margin-bottom: 16px;">
+        <button onclick="closeTruckModal(); startLiveTruckTracking('${truck.id}');" style="padding: 10px 16px; background: var(--electric); color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 500; font-size: 13px; transition: all 0.2s;" onmouseover="this.style.background='#2563eb';" onmouseout="this.style.background='var(--electric)';">
+          <svg width="16" height="16" style="vertical-align: middle; margin-right: 6px;"><use href="#i-radar"/></svg>
+          Start Live Tracking
+        </button>
+        <div style="font-size: 11px; color: var(--muted); text-align: center; padding: 8px; background: rgba(59, 130, 246, 0.1); border-radius: 6px; border: 1px solid rgba(59, 130, 246, 0.2);">
+          This truck is currently outside the factory. Live tracking is available on the logistics map.
+        </div>
+      </div>
+    ` : `
+      <div style="font-size: 12px; color: var(--muted); text-align: center; padding: 12px; background: rgba(16, 185, 129, 0.1); border-radius: 6px; border: 1px solid rgba(16, 185, 129, 0.2);">
+        This truck is currently inside the factory.
+      </div>
+    `}
+    
+    <button onclick="closeTruckModal();" style="width: 100%; padding: 10px 16px; background: transparent; color: var(--foreground); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; font-weight: 500; font-size: 13px; margin-top: 12px; transition: all 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.04)';" onmouseout="this.style.background='transparent';">
+      Close
+    </button>
+  `;
+  
+  modal.style.display = 'flex';
+  
+  // Close modal when clicking outside
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) closeTruckModal();
+  });
+}
+
+function closeTruckModal() {
+  const modal = document.getElementById('truck-detail-modal');
+  modal.style.display = 'none';
+}
+
+function renderHeatmapsView(root) {
+  root.innerHTML = `
+    <div style="display: grid; gap: 12px; grid-template-columns: 1fr 1fr; height: 100%;">
+      <div class="panel glass" id="heat-1"></div>
+      <div class="panel glass" id="heat-2"></div>
+    </div>
+  `;
+  renderHeatmapPanel(document.getElementById('heat-1'));
+  // Per-zone heat
+  const carts = [...state.carts.values()];
+  const buckets = ZONES.filter(z => z.id !== 'aisle').map(z => {
+    const inZone = carts.filter(c => c.zone_id === z.id);
+    const lowBat = inZone.filter(c => (c.battery || 100) < 35).length;
+    const stale = inZone.filter(c => (Date.now() - new Date(c.updated_at).getTime()) > 30_000).length;
+    return { zone: z, count: inZone.length, lowBat, stale, score: inZone.length + lowBat * 2 + stale * 1.5 };
+  });
+  const max = Math.max(1, ...buckets.map(b => b.score));
+  const el = document.getElementById('heat-2');
+  el.innerHTML = `
+    <div class="panel-header"><h3 class="panel-title">Zone Attention Score</h3><span class="text-muted" style="font-size: 11px;">density × battery × staleness</span></div>
+    <div class="panel-body" style="padding: 16px;">
+      <div style="display: grid; gap: 12px; grid-template-columns: repeat(2, 1fr);">
+        ${buckets.map(b => {
+          const intensity = b.score / max;
+          const c = intensity > 0.7 ? '#EF4444' : intensity > 0.4 ? '#8B5CF6' : '#3B82F6';
+          return `
+            <div class="glass" style="padding: 16px; border-radius: 8px; position: relative; overflow: hidden;">
+              <div style="display: flex; justify-content: space-between; align-items: start;">
+                <div>
+                  <div style="font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted);">${b.zone.name}</div>
+                  <div class="ticker" style="font-size: 26px; font-weight: 600; margin-top: 4px;">${b.count}</div>
+                  <div class="text-muted-2" style="font-size: 11px;">lowbat ${b.lowBat} · stale ${b.stale}</div>
+                </div>
+                <div class="ticker" style="font-size: 18px; color: ${c}; font-weight: 600;">${b.score.toFixed(1)}</div>
+              </div>
+              <span style="position: absolute; right: -20px; top: -20px; height: 80px; width: 80px; border-radius: 50%; background: radial-gradient(closest-side, ${c}40, transparent);"></span>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderGatewaysView(root) {
+  const onlineCount = state.gateways.filter(g => g.online).length;
+  root.innerHTML = `
+    <div style="display: grid; gap: 12px; grid-template-columns: repeat(3, 1fr); margin-bottom: 12px;">
+      <div class="glass" style="padding: 14px 16px; border-radius: var(--r-lg); position: relative; overflow: hidden;">
+        <div style="font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted);">Online</div>
+        <div class="ticker text-success" style="font-size: 26px; font-weight: 600; margin-top: 4px;">${onlineCount}</div>
+        <span style="position: absolute; right: -16px; top: -16px; height: 56px; width: 56px; border-radius: 50%; background: radial-gradient(closest-side, #10B98140, transparent);"></span>
+      </div>
+      <div class="glass" style="padding: 14px 16px; border-radius: var(--r-lg); position: relative; overflow: hidden;">
+        <div style="font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted);">Offline</div>
+        <div class="ticker text-danger" style="font-size: 26px; font-weight: 600; margin-top: 4px;">${state.gateways.length - onlineCount}</div>
+        <span style="position: absolute; right: -16px; top: -16px; height: 56px; width: 56px; border-radius: 50%; background: radial-gradient(closest-side, #EF444440, transparent);"></span>
+      </div>
+      <div class="glass" style="padding: 14px 16px; border-radius: var(--r-lg); position: relative; overflow: hidden;">
+        <div style="font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted);">Total Fleet</div>
+        <div class="ticker" style="font-size: 26px; font-weight: 600; margin-top: 4px;">${state.gateways.length}</div>
+        <span style="position: absolute; right: -16px; top: -16px; height: 56px; width: 56px; border-radius: 50%; background: radial-gradient(closest-side, #06B6D440, transparent);"></span>
+      </div>
+    </div>
+    <div class="panel glass">
+      <div class="panel-header"><h3 class="panel-title">Gateway Roster</h3></div>
+      <div class="panel-body">
+        <table class="data">
+          <thead><tr><th>Gateway ID</th><th>Status</th><th>Carts</th><th>Avg RSSI</th><th>CPU</th><th>Temp</th><th>Last Seen</th></tr></thead>
+          <tbody>
+            ${state.gateways.map(g => `
+              <tr>
+                <td class="ticker">${g.id}</td>
+                <td>
+                  <span style="height: 6px; width: 6px; display: inline-block; border-radius: 50%; background: ${g.online ? 'var(--success)' : 'var(--danger)'}; box-shadow: 0 0 8px ${g.online ? 'var(--success)' : 'var(--danger)'}; margin-right: 6px;"></span>
+                  <span style="font-size: 11px; letter-spacing: 0.1em; ${g.online ? 'color: var(--success);' : 'color: var(--danger);'}">${g.online ? 'ONLINE' : 'OFFLINE'}</span>
+                </td>
+                <td class="ticker">${g.count}</td>
+                <td class="ticker">${g.rssi} dBm</td>
+                <td class="ticker">${g.cpu}%</td>
+                <td class="ticker">${g.temp}°</td>
+                <td class="ticker text-muted-2" style="font-size: 11px;">${g.lastSeen ? formatAge((Date.now() - g.lastSeen) / 1000) : 'never'}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderDevicesView(root) {
+  const carts = [...state.carts.values()];
+  root.innerHTML = `
+    <div style="display: grid; gap: 12px; grid-template-columns: repeat(2, 1fr); margin-bottom: 12px;">
+      <div class="glass" style="padding: 14px 16px; border-radius: var(--r-lg); position: relative; overflow: hidden;">
+        <div style="font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted);">Beacons (Carts)</div>
+        <div class="ticker text-electric" style="font-size: 26px; font-weight: 600; margin-top: 4px;">${carts.length}</div>
+      </div>
+      <div class="glass" style="padding: 14px 16px; border-radius: var(--r-lg); position: relative; overflow: hidden;">
+        <div style="font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted);">Gateways</div>
+        <div class="ticker text-cyan" style="font-size: 26px; font-weight: 600; margin-top: 4px;">${state.gateways.length}</div>
+      </div>
+    </div>
+    <div class="panel glass">
+      <div class="panel-header">
+        <h3 class="panel-title">Beacon Inventory</h3>
+        <span class="text-muted-2" style="font-size: 11px;">read-only · CRUD endpoints not yet exposed</span>
+      </div>
+      <div class="panel-body">
+        <table class="data">
+          <thead><tr><th>MAC</th><th>Asset Tag</th><th>Zone</th><th>Battery</th><th>Status</th></tr></thead>
+          <tbody>
+            ${carts.map(c => {
+              const status = cartStatus(c);
+              const color = STATUS_COLOR[status];
+              return `
+                <tr onclick="selectCart('${c.beacon_mac}'); navigate('dashboard');">
+                  <td class="ticker">${c.beacon_mac}</td>
+                  <td>${c.asset_tag || '<span class="text-muted-2">—</span>'}</td>
+                  <td>${ZONE_NAME[c.zone_id] || c.zone_id}</td>
+                  <td class="ticker">${c.battery !== null && c.battery !== undefined ? c.battery + '%' : '—'}</td>
+                  <td><span style="font-size: 9px; padding: 2px 6px; letter-spacing: 0.1em; text-transform: uppercase; border: 1px solid; border-radius: 3px; color: ${color}; border-color: color-mix(in oklab, ${color} 50%, transparent); background: color-mix(in oklab, ${color} 10%, transparent);">${status.replace('_', ' ')}</span></td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderReportsView(root) {
+  const tp = state.zoneAnalytics.throughput_24h || {};
+  const occ = state.zoneAnalytics.occupancy || {};
+  root.innerHTML = `
+    <!-- Tab nav -->
+    <div style="display: flex; gap: 6px; margin-bottom: 12px;">
+      <button class="chip ${state.reportsTab !== 'analytics' ? '' : 'active'}" onclick="state.reportsTab='analytics'; render();">Throughput &amp; Occupancy</button>
+      <button class="chip ${state.reportsTab === 'dwell' ? 'active' : ''}" onclick="state.reportsTab='dwell'; render();">Bottleneck &amp; Dwell</button>
+      <button class="chip ${state.reportsTab === 'shifts' ? 'active' : ''}" onclick="state.reportsTab='shifts'; render();">Shift Comparison</button>
+    </div>
+    <div id="reports-body"></div>
+  `;
+  if (!state.reportsTab) state.reportsTab = 'analytics';
+  const body = document.getElementById('reports-body');
+  if (state.reportsTab === 'analytics') renderReportsAnalytics(body, tp, occ);
+  else if (state.reportsTab === 'dwell') renderReportsDwell(body);
+  else if (state.reportsTab === 'shifts') renderReportsShifts(body);
+}
+function renderReportsAnalytics(body, tp, occ) {
+  body.innerHTML = `
+    <div style="display: grid; gap: 12px; grid-template-columns: 1fr 1fr; margin-bottom: 12px;">
+      <div class="panel glass">
+        <div class="panel-header"><h3 class="panel-title">24h Throughput by Zone</h3></div>
+        <div class="panel-body" style="padding: 12px; height: 320px; position: relative;"><canvas id="rpt-tp" role="img"></canvas></div>
+      </div>
+      <div class="panel glass">
+        <div class="panel-header"><h3 class="panel-title">Live Occupancy Distribution</h3></div>
+        <div class="panel-body" style="padding: 12px; height: 320px; position: relative;"><canvas id="rpt-occ" role="img"></canvas></div>
+      </div>
+    </div>
+    <div class="panel glass">
+      <div class="panel-header"><h3 class="panel-title">Zone Breakdown</h3></div>
+      <table class="data">
+        <thead><tr><th>Zone</th><th>Live Occupancy</th><th>24h Entries</th><th>Utilization</th></tr></thead>
+        <tbody>
+          ${ZONES.filter(z => z.id !== 'aisle').map(z => {
+            const o = occ[z.id] || 0, t = tp[z.id] || 0;
+            const total = [...state.carts.values()].length || 1;
+            const util = Math.round((o / total) * 100);
+            return `<tr>
+              <td>${z.name}</td>
+              <td class="ticker">${o}</td>
+              <td class="ticker">${t}</td>
+              <td>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <div style="width: 100px; height: 4px; background: rgba(255,255,255,0.05); border-radius: 2px; overflow: hidden;">
+                    <div style="height: 100%; width: ${util}%; background: linear-gradient(90deg, var(--electric), var(--cyan));"></div>
+                  </div>
+                  <span class="ticker text-muted-2" style="font-size: 11px;">${util}%</span>
+                </div>
+              </td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+  const zoneList = ZONES.filter(z => z.id !== 'aisle');
+  new Chart(document.getElementById('rpt-tp'), {
+    type: 'bar',
+    data: { labels: zoneList.map(z => z.name), datasets: [{ data: zoneList.map(z => tp[z.id] || 0), backgroundColor: '#3B82F6', borderRadius: 4 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#64748b' }, grid: { display: false } }, y: { ticks: { color: '#64748b' }, grid: { color: 'rgba(255,255,255,0.05)' } } } },
+  });
+  new Chart(document.getElementById('rpt-occ'), {
+    type: 'doughnut',
+    data: { labels: zoneList.map(z => z.name), datasets: [{ data: zoneList.map(z => occ[z.id] || 0), backgroundColor: ['#F59E0B', '#3B82F6', '#06B6D4', '#8B5CF6', '#10B981', '#EF4444'], borderWidth: 0 }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '65%', plugins: { legend: { position: 'right', labels: { color: '#94a3b8', boxWidth: 10, boxHeight: 10, font: { size: 11 } } } } },
+  });
+}
+async function renderReportsDwell(body) {
+  body.innerHTML = `<div class="panel glass" style="padding: 24px;"><span class="text-muted">Loading historical data for ${state.carts.size} carts…</span></div>`;
+  // Fetch 24h history for each cart in parallel
+  const carts = [...state.carts.values()].slice(0, 50);  // cap to 50 for performance
+  const historyMap = new Map();
+  const results = await Promise.all(carts.map(async c => {
+    try { return [c.beacon_mac, await api.history(c.beacon_mac, 24)]; }
+    catch { return [c.beacon_mac, []]; }
+  }));
+  for (const [mac, hist] of results) historyMap.set(mac, hist);
+
+  const dwellStats = computeDwellStats(historyMap);
+  const zoneList = ZONES.filter(z => z.id !== 'aisle');
+  const median = (() => {
+    const avgs = zoneList.map(z => dwellStats[z.id].avgMs).filter(v => v > 0);
+    if (!avgs.length) return 0;
+    avgs.sort((a, b) => a - b);
+    return avgs[Math.floor(avgs.length / 2)];
+  })();
+  const maxAvg = Math.max(1, ...zoneList.map(z => dwellStats[z.id].avgMs));
+
+  const bottlenecks = zoneList.filter(z => dwellStats[z.id].avgMs > median * 1.5 && dwellStats[z.id].count > 0);
+
+  body.innerHTML = `
+    <div style="display: grid; gap: 12px; grid-template-columns: 2fr 1fr; margin-bottom: 12px;">
+      <div class="panel glass">
+        <div class="panel-header">
+          <h3 class="panel-title">Average Dwell Time per Zone (24h)</h3>
+          <span class="text-muted" style="font-size: 11px;">${results.length} carts analyzed</span>
+        </div>
+        <div class="panel-body" style="padding: 12px; height: 320px; position: relative;"><canvas id="dwell-chart" role="img" aria-label="Average dwell time per zone"></canvas></div>
+      </div>
+      <div class="panel glass">
+        <div class="panel-header">
+          <h3 class="panel-title">Bottlenecks Detected</h3>
+          <span class="${bottlenecks.length > 0 ? 'text-danger' : 'text-success'}" style="font-size: 11px;">${bottlenecks.length} zone${bottlenecks.length === 1 ? '' : 's'}</span>
+        </div>
+        <div class="panel-body" style="padding: 12px;">
+          ${bottlenecks.length === 0 ? `
+            <div style="display: flex; flex-direction: column; align-items: center; padding: 24px; color: var(--muted);">
+              <svg width="32" height="32" style="color: var(--success); margin-bottom: 10px;"><use href="#i-check"/></svg>
+              <span style="font-size: 13px;">No bottlenecks detected.</span>
+              <span style="font-size: 11px; margin-top: 4px;">All zones within 1.5× median dwell.</span>
+            </div>
+          ` : bottlenecks.map(z => {
+            const avgS = dwellStats[z.id].avgMs / 1000;
+            const ratio = (dwellStats[z.id].avgMs / median).toFixed(1);
+            return `
+              <div class="glass" style="padding: 12px; border-radius: 6px; border-left: 3px solid var(--danger); margin-bottom: 8px;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                  <div style="font-weight: 500;">${z.name}</div>
+                  <span class="text-danger ticker" style="font-size: 16px; font-weight: 600;">${ratio}×</span>
+                </div>
+                <div class="text-muted" style="font-size: 11px; margin-top: 4px;">
+                  Avg dwell <span class="ticker">${formatDuration(avgS)}</span> · ${dwellStats[z.id].count} samples
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+    <div class="panel glass">
+      <div class="panel-header"><h3 class="panel-title">Dwell Statistics by Zone</h3></div>
+      <table class="data">
+        <thead><tr><th>Zone</th><th>Avg Dwell</th><th>Max Dwell</th><th>Sample Count</th><th>vs Median</th><th>Status</th></tr></thead>
+        <tbody>
+          ${zoneList.map(z => {
+            const s = dwellStats[z.id];
+            const avgS = s.avgMs / 1000;
+            const maxS = s.maxMs / 1000;
+            const ratio = median ? (s.avgMs / median) : 1;
+            const isBottleneck = ratio > 1.5 && s.count > 0;
+            const isFast = ratio < 0.7 && s.count > 0;
+            return `<tr>
+              <td>${z.name}</td>
+              <td class="ticker">${s.count ? formatDuration(avgS) : '—'}</td>
+              <td class="ticker">${s.count ? formatDuration(maxS) : '—'}</td>
+              <td class="ticker">${s.count}</td>
+              <td>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <div style="width: 80px; height: 4px; background: rgba(255,255,255,0.05); border-radius: 2px; overflow: hidden;">
+                    <div style="height: 100%; width: ${Math.min(100, ratio * 50)}%; background: ${isBottleneck ? 'var(--danger)' : isFast ? 'var(--success)' : 'var(--electric)'};"></div>
+                  </div>
+                  <span class="ticker text-muted-2" style="font-size: 11px;">${ratio.toFixed(2)}×</span>
+                </div>
+              </td>
+              <td>
+                ${s.count === 0 ? '<span class="text-muted-2" style="font-size: 11px;">—</span>' :
+                  isBottleneck ? '<span class="text-danger" style="font-size: 11px; letter-spacing: 0.1em;">BOTTLENECK</span>' :
+                  isFast ? '<span class="text-success" style="font-size: 11px; letter-spacing: 0.1em;">FAST</span>' :
+                  '<span class="text-muted" style="font-size: 11px; letter-spacing: 0.1em;">NORMAL</span>'}
+              </td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+  new Chart(document.getElementById('dwell-chart'), {
+    type: 'bar',
+    data: {
+      labels: zoneList.map(z => z.name),
+      datasets: [{
+        data: zoneList.map(z => Math.round(dwellStats[z.id].avgMs / 1000)),
+        backgroundColor: zoneList.map(z => dwellStats[z.id].avgMs > median * 1.5 ? '#EF4444' : dwellStats[z.id].avgMs < median * 0.7 && dwellStats[z.id].count > 0 ? '#10B981' : '#3B82F6'),
+        borderRadius: 4,
+      }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { backgroundColor: '#121C2E', callbacks: { label: (ctx) => formatDuration(ctx.parsed.y) } } },
+      scales: { x: { ticks: { color: '#64748b' }, grid: { display: false } }, y: { ticks: { color: '#64748b', callback: (v) => formatDuration(v) }, grid: { color: 'rgba(255,255,255,0.05)' }, title: { display: true, text: 'Average dwell (s)', color: '#64748b' } } },
+    },
+  });
+}
+async function renderReportsShifts(body) {
+  body.innerHTML = `<div class="panel glass" style="padding: 24px;"><span class="text-muted">Loading historical data…</span></div>`;
+  const carts = [...state.carts.values()].slice(0, 50);
+  const historyMap = new Map();
+  const results = await Promise.all(carts.map(async c => {
+    try { return [c.beacon_mac, await api.history(c.beacon_mac, 24)]; }
+    catch { return [c.beacon_mac, []]; }
+  }));
+  for (const [mac, hist] of results) historyMap.set(mac, hist);
+  const shiftStats = computeShiftStats(historyMap);
+
+  const totalEntries = Object.values(shiftStats).reduce((s, x) => s + x.entries, 0) || 1;
+  const maxEntries = Math.max(1, ...Object.values(shiftStats).map(s => s.entries));
+
+  const shiftKeys = ['morning', 'evening', 'night'];
+  body.innerHTML = `
+    <div class="glass" style="padding: 10px 14px; margin-bottom: 12px; border-radius: 8px; border-left: 3px solid var(--electric); display: flex; align-items: center; gap: 10px;">
+      <svg width="14" height="14" style="color: var(--electric);"><use href="#i-history"/></svg>
+      <div style="font-size: 12px;" class="text-muted">
+        Comparison based on last 24h transitions. Long-term trend analysis needs >7 days of data.
+      </div>
+    </div>
+    <div style="display: grid; gap: 12px; grid-template-columns: repeat(3, 1fr); margin-bottom: 12px;">
+      ${shiftKeys.map(k => {
+        const s = shiftStats[k];
+        const sh = SHIFTS[k];
+        const pct = (s.entries / totalEntries * 100).toFixed(1);
+        return `
+          <div class="glass" style="padding: 16px; border-radius: var(--r-lg); border-top: 3px solid ${sh.accent}; position: relative; overflow: hidden;">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+              <span style="height: 8px; width: 8px; border-radius: 50%; background: ${sh.accent}; box-shadow: 0 0 8px ${sh.accent};"></span>
+              <span style="font-size: 13px; font-weight: 500;">${sh.name} Shift</span>
+            </div>
+            <div class="text-muted-2 ticker" style="font-size: 11px;">${sh.range}</div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px;">
+              <div>
+                <div style="font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted);">Throughput</div>
+                <div class="ticker" style="font-size: 24px; font-weight: 600; color: ${sh.accent};">${s.entries}</div>
+                <div class="text-muted-2" style="font-size: 11px;">${pct}% of total</div>
+              </div>
+              <div>
+                <div style="font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted);">Avg Dwell</div>
+                <div class="ticker" style="font-size: 18px; font-weight: 500;">${s.dwellCount ? formatDuration(s.avgDwellMs / 1000) : '—'}</div>
+                <div class="text-muted-2" style="font-size: 11px;">${s.dwellCount} samples</div>
+              </div>
+            </div>
+            <div style="margin-top: 12px;">
+              <div style="height: 4px; background: rgba(255,255,255,0.05); border-radius: 2px; overflow: hidden;">
+                <div style="height: 100%; width: ${(s.entries / maxEntries * 100).toFixed(0)}%; background: ${sh.accent}; box-shadow: 0 0 8px ${sh.accent};"></div>
+              </div>
+            </div>
+            <span style="position: absolute; right: -16px; bottom: -16px; height: 64px; width: 64px; border-radius: 50%; background: radial-gradient(closest-side, ${sh.accent}30, transparent);"></span>
+          </div>
+        `;
+      }).join('')}
+    </div>
+
+    <div class="panel glass">
+      <div class="panel-header"><h3 class="panel-title">Throughput by Shift &amp; Zone</h3></div>
+      <div class="panel-body" style="padding: 12px; height: 360px; position: relative;"><canvas id="shift-chart" role="img" aria-label="Throughput by shift and zone"></canvas></div>
+    </div>
+  `;
+
+  // Build per-zone-per-shift data
+  const zoneList = ZONES.filter(z => z.id !== 'aisle');
+  const perZone = {};
+  for (const z of zoneList) perZone[z.id] = { morning: 0, evening: 0, night: 0 };
+  for (const hist of historyMap.values()) {
+    for (const h of (hist || [])) {
+      const sh = getShift(new Date(h.entered_at).getTime());
+      if (perZone[h.to_zone]) perZone[h.to_zone][sh]++;
+    }
+  }
+
+  new Chart(document.getElementById('shift-chart'), {
+    type: 'bar',
+    data: {
+      labels: zoneList.map(z => z.name),
+      datasets: shiftKeys.map(k => ({
+        label: SHIFTS[k].name,
+        data: zoneList.map(z => perZone[z.id][k]),
+        backgroundColor: SHIFTS[k].accent,
+        borderRadius: 3,
+      })),
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#94a3b8', boxWidth: 10, boxHeight: 10 } }, tooltip: { backgroundColor: '#121C2E' } },
+      scales: { x: { stacked: false, ticks: { color: '#64748b' }, grid: { display: false } }, y: { ticks: { color: '#64748b' }, grid: { color: 'rgba(255,255,255,0.05)' } } },
+    },
+  });
+}
+
+function renderSettings(root) {
+  root.innerHTML = `
+    <div style="max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px;">
+      <div class="panel glass">
+        <div class="panel-header"><h3 class="panel-title">Backend Connection</h3></div>
+        <div style="padding: 16px;">
+          <div class="text-muted" style="font-size: 12px; margin-bottom: 12px;">REST + WebSocket both use this URL.</div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
+            ${CONFIG.presets.map(p => `
+              <button class="btn ${CONFIG.backendUrl === p.url ? 'primary' : ''}" onclick="applyPreset('${p.url}')">
+                ${p.label}
+                <span class="ticker text-muted-2" style="font-size: 10px; margin-left: 4px;">${p.url}</span>
+              </button>
+            `).join('')}
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <input type="text" id="cfg-url" value="${CONFIG.backendUrl}" style="flex: 1;" />
+            <button class="btn primary" onclick="applyBackendUrl()">Save &amp; reconnect</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel glass">
+        <div class="panel-header"><h3 class="panel-title">Refresh Interval</h3></div>
+        <div style="padding: 16px; display: flex; gap: 12px; align-items: center;">
+          <input type="number" id="cfg-refresh" min="1000" max="60000" step="500" value="${CONFIG.refreshMs}" style="width: 140px;" />
+          <span class="text-muted" style="font-size: 12px; flex: 1;">milliseconds — REST polling cadence (WebSocket is always live)</span>
+          <button class="btn" onclick="applyRefresh()">Update</button>
+        </div>
+      </div>
+      <div class="panel glass">
+        <div class="panel-header"><h3 class="panel-title">Diagnostics</h3></div>
+        <div style="padding: 16px;">
+          <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+            <button class="btn" onclick="testConnection()">Test connection</button>
+            <button class="btn" onclick="clearLocalConfig()">Reset to defaults</button>
+          </div>
+          <div id="diag-out" class="ticker" style="font-size: 12px; line-height: 1.7; min-height: 24px; padding: 12px; background: rgba(0,0,0,0.2); border-radius: 6px; border: 1px solid var(--border);"></div>
+        </div>
+      </div>
+      <div class="panel glass">
+        <div class="panel-header">
+          <h3 class="panel-title">Geofence / Restricted Zones</h3>
+          <button class="chip" onclick="addGeofence()">+ Add</button>
+        </div>
+        <div style="padding: 16px;">
+          <div class="text-muted" style="font-size: 12px; margin-bottom: 12px;">
+            When a cart enters a geofenced zone, an anomaly is auto-generated and shown in <strong>Alerts → Anomalies</strong>. Geofenced zones are highlighted red on the factory map.
+          </div>
+          <div id="gf-list">
+            ${(CONFIG.geofences || []).length === 0 ? `<div class="text-muted-2" style="font-size: 12px; text-align: center; padding: 16px;">No geofences configured. Click + Add to create one.</div>` :
+              (CONFIG.geofences || []).map((gf, i) => `
+                <div class="glass" style="padding: 10px 12px; border-radius: 6px; margin-bottom: 6px; display: flex; align-items: center; gap: 10px;">
+                  <select onchange="updateGeofence(${i}, 'zone_id', this.value)">
+                    ${ZONES.filter(z => z.id !== 'aisle').map(z => `<option value="${z.id}" ${gf.zone_id === z.id ? 'selected' : ''}>${z.name}</option>`).join('')}
+                  </select>
+                  <input type="text" placeholder="Display name" value="${gf.name || ''}" oninput="updateGeofence(${i}, 'name', this.value)" style="flex: 1;" />
+                  <select onchange="updateGeofence(${i}, 'severity', this.value)">
+                    ${['low', 'medium', 'high', 'critical'].map(s => `<option value="${s}" ${gf.severity === s ? 'selected' : ''}>${s}</option>`).join('')}
+                  </select>
+                  <button class="chip" onclick="removeGeofence(${i})" style="color: var(--danger); border-color: color-mix(in oklab, var(--danger) 40%, transparent);">✕</button>
+                </div>
+              `).join('')}
+          </div>
+        </div>
+      </div>
+      <div class="panel glass">
+        <div class="panel-header"><h3 class="panel-title">System Info</h3></div>
+        <div style="padding: 16px;">
+          <table class="data">
+            <tbody>
+              <tr><td>API Health</td><td class="${state.health.api ? 'text-success' : 'text-danger'}">${state.health.api ? 'Connected' : 'Down'}</td></tr>
+              <tr><td>WebSocket</td><td class="${state.health.ws ? 'text-success' : 'text-danger'}">${state.health.ws ? 'Live' : 'Down'}</td></tr>
+              <tr><td>Redis</td><td class="${state.health.redis ? 'text-success' : 'text-danger'}">${state.health.redis ? 'OK' : 'Unknown'}</td></tr>
+              <tr><td>Ingest Rate</td><td class="ticker">${state.rate} msg/s</td></tr>
+              <tr><td>Active Carts</td><td class="ticker">${state.carts.size}</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+function applyPreset(url) { CONFIG.backendUrl = url; saveConfig(CONFIG); reconnectAll(); render(); toast('Backend → ' + url, 'success'); }
+function applyBackendUrl() {
+  const v = document.getElementById('cfg-url').value.trim().replace(/\/$/, '');
+  if (!v) return toast('URL cannot be empty', 'danger');
+  CONFIG.backendUrl = v; saveConfig(CONFIG); reconnectAll(); toast('Reconnecting to ' + v, 'success');
+}
+function applyRefresh() {
+  const v = parseInt(document.getElementById('cfg-refresh').value, 10);
+  if (isNaN(v) || v < 500) return toast('Invalid interval', 'danger');
+  CONFIG.refreshMs = v; saveConfig(CONFIG); restartPolling(); toast('Polling: ' + v + 'ms', 'success');
+}
+function clearLocalConfig() { localStorage.removeItem('atrack.config'); CONFIG = loadConfig(); reconnectAll(); render(); toast('Reset to defaults', 'success'); }
+
+/* Geofence CRUD */
+function addGeofence() {
+  CONFIG.geofences = CONFIG.geofences || [];
+  CONFIG.geofences.push({
+    id: 'gf' + Date.now(),
+    zone_id: 'dispatch',
+    name: 'New Geofence',
+    severity: 'high',
+    message: 'Cart entered restricted zone',
+  });
+  saveConfig(CONFIG);
+  render();
+}
+function updateGeofence(idx, key, value) {
+  if (!CONFIG.geofences || !CONFIG.geofences[idx]) return;
+  CONFIG.geofences[idx][key] = value;
+  saveConfig(CONFIG);
+  // No re-render needed for input updates; map will refresh on next poll
+}
+function removeGeofence(idx) {
+  if (!CONFIG.geofences) return;
+  CONFIG.geofences.splice(idx, 1);
+  saveConfig(CONFIG);
+  render();
+  toast('Geofence removed', 'success');
+}
+async function testConnection() {
+  const out = document.getElementById('diag-out');
+  out.innerHTML = '<span class="text-muted">Testing…</span>';
+  const lines = [];
+  try { await api._get('/healthz'); lines.push('<span class="text-success">✓ /healthz OK</span>'); } catch (e) { lines.push('<span class="text-danger">✗ /healthz: ' + e.message + '</span>'); }
+  try { const r = await api.ready(); lines.push('<span class="text-success">✓ /readyz redis=' + r.redis + '</span>'); } catch (e) { lines.push('<span class="text-danger">✗ /readyz: ' + e.message + '</span>'); }
+  try { const c = await api.carts(); lines.push('<span class="text-success">✓ /carts (' + c.length + ' carts)</span>'); } catch (e) { lines.push('<span class="text-danger">✗ /carts: ' + e.message + '</span>'); }
+  out.innerHTML = lines.join('<br>');
+}
+
+function renderComingSoon(root, view) {
+  const reqs = {
+    cameras: 'Requires: RTSP feed registry table, gateway-to-camera mapping, and an HLS proxy or direct stream player. Plug into a future cameras MQTT topic for motion events.',
+    ai: 'Requires: time-series ML pipeline (LSTM/Prophet) for dwell anomaly detection and cart-flow forecasting. Could ship as a sidecar service consuming the cart_history table.',
+  };
+  const icons = { cameras: 'i-camera', ai: 'i-brain' };
+  root.innerHTML = `
+    <div class="coming-soon">
+      <div class="icon-bg"><svg width="40" height="40" style="color: var(--electric);"><use href="#${icons[view] || 'i-settings'}"/></svg></div>
+      <h2>${TITLES[view]}</h2>
+      <p>This view is reserved in the navigation but the backend feature isn't built yet. Below is what's needed to wire it up — pick this up after real-gateway integration lands.</p>
+      <div class="req">${reqs[view] || 'Backend support pending.'}</div>
+    </div>
+  `;
+}
+
+/* ============================================================
+ * UTILITY
+ * ========================================================== */
+function formatTime(t) { return new Date(t).toTimeString().slice(0, 8); }
+function formatAge(s) {
+  if (s === Infinity || isNaN(s)) return 'never';
+  if (s < 60) return Math.round(s) + 's ago';
+  if (s < 3600) return Math.round(s / 60) + 'm ago';
+  if (s < 86400) return Math.round(s / 3600) + 'h ago';
+  return Math.round(s / 86400) + 'd ago';
+}
+function formatDuration(s) {
+  if (s < 60) return s.toFixed(0) + 's';
+  if (s < 3600) return (s / 60).toFixed(1) + 'm';
+  return (s / 3600).toFixed(1) + 'h';
+}
+function relTime(ts) {
+  const s = Math.floor((Date.now() - ts) / 1000);
+  if (s < 60) return s + 's ago';
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + 'm ago';
+  return Math.floor(m / 60) + 'h ago';
+}
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function toast(text, kind = 'info') {
+  const c = document.getElementById('toast-container');
+  const el = document.createElement('div');
+  el.className = 'toast ' + kind;
+  el.textContent = text;
+  c.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
+/* ============================================================
+ * DATA LIFECYCLE
+ * ========================================================== */
+let pollHandle = null;
+let liveSocket = null;
+
+async function refreshAll() {
+  try { const r = await api.ready(); setHealth('redis', r.redis === 'ok'); setHealth('api', true); }
+  catch { setHealth('api', false); setHealth('redis', false); }
+  try {
+    const carts = await api.carts();
+    state.carts = new Map(carts.map(c => [c.beacon_mac, c]));
+    // Update trails for any zone changes
+    for (const c of carts) {
+      updateTrail(c.beacon_mac, c.zone_id, new Date(c.updated_at).getTime());
+    }
+  } catch {}
+  try { state.zones = await api.zones(); } catch {}
+  try { state.zoneAnalytics = await api.zoneAnalytics(); } catch {}
+  state.alerts = deriveAlerts([...state.carts.values()]);
+  state.anomalies = detectAnomalies([...state.carts.values()]);
+  // Update nav badge + topbar
+  const navCount = document.getElementById('nav-alert-count'); if (navCount) navCount.textContent = state.alerts.length + state.anomalies.length;
+  const topBadge = document.getElementById('topbar-alert-badge');
+  const total = state.alerts.length + state.anomalies.length;
+  if (topBadge) {
+    if (total) { topBadge.classList.remove('hidden'); topBadge.textContent = total > 99 ? '99+' : total; }
+    else topBadge.classList.add('hidden');
+  }
+  if (!state.replayMode) render();
+}
+function startPolling() { if (pollHandle) clearInterval(pollHandle); pollHandle = setInterval(refreshAll, CONFIG.refreshMs); }
+function restartPolling() { startPolling(); }
+
+function onLiveMessage(msg) {
+  if (!msg.beacon_mac) return;
+  state.carts.set(msg.beacon_mac, { ...(state.carts.get(msg.beacon_mac) || {}), ...msg });
+  // Track trail
+  if (msg.zone_id) updateTrail(msg.beacon_mac, msg.zone_id, msg.updated_at ? new Date(msg.updated_at).getTime() : Date.now());
+  state.rateCounter++;
+  if (!state.replayMode) scheduleLiveRender();
+}
+let liveRenderQueued = false;
+function scheduleLiveRender() {
+  if (liveRenderQueued) return;
+  liveRenderQueued = true;
+  requestAnimationFrame(() => { liveRenderQueued = false; render(); });
+}
+
+function reconnectAll() {
+  if (liveSocket) liveSocket.stopped = true;
+  liveSocket = new LiveSocket(onLiveMessage);
+  refreshAll();
+  startPolling();
+}
+
+/* ============================================================
+ * BOOT
+ * ========================================================== */
+function startClock() {
+  setInterval(() => {
+    const d = new Date();
+    const ts = d.toTimeString().slice(0, 8) + ' · ' + d.toLocaleDateString();
+    const el = document.getElementById('topbar-clock');
+    if (el) el.textContent = ts;
+    state.rate = state.rateCounter;
+    state.rateCounter = 0;
+    state.rateHistory.push(state.rate);
+    state.rateHistory.shift();
+    state.packetHistory.push(state.carts.size);
+    state.packetHistory.shift();
+  }, 1000);
+}
+
+function boot() {
+  navigate('dashboard');
+  startClock();
+  liveSocket = new LiveSocket(onLiveMessage);
+  refreshAll();
+  startPolling();
+}
+boot();
+</script>
+</body>
+</html>

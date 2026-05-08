@@ -1,0 +1,30 @@
+.DS_Store
+*.pyc
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local env / secrets
+.env
+backend/.env
+frontend/.env.local
+
+# Python venv
+.venv/
+venv/
+**/venv/
+
+# SQLite runtime (keep schema via migrations / seed)
+industrial_rtls.db
+industrial_rtls.db-shm
+industrial_rtls.db-wal
+
+# Node
+node_modules/
+frontend/.next/
+frontend/out/
+
+# IDE
+.idea/
+.vscode/

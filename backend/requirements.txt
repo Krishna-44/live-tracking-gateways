@@ -1,0 +1,23 @@
+fastapi
+uvicorn[standard]
+sqlalchemy>=2.0
+greenlet
+aiosqlite
+pydantic>=2.0
+pydantic-settings
+python-dotenv
+numpy
+scipy
+filterpy
+networkx
+aiofiles
+websockets
+orjson
+httpx
+aiomqtt
+redis>=5
+pytest
+pytest-asyncio
+opencv-python-headless; platform_system != "Darwin" or platform_machine != "arm64"
+pupil-apriltags; platform_system == "Linux"
+
